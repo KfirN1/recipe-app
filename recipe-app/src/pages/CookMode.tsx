@@ -2,7 +2,9 @@
 import { useCallback, useEffect, useMemo, useRef, useState, type TouchEvent } from 'react'
 import { Link, useNavigate, useParams } from 'react-router-dom'
 import { getRecipe } from '../lib/api/recipes'
-import type { Recipe } from '../lib/types'
+import { addItems, ingredientText } from '../lib/api/shopping'
+import type { Ingredient, Recipe } from '../lib/types'
+import { useToast } from '../components/recipe/Toast'
 import { parseDurations, type DurationMatch } from '../lib/cook/durations'
 import { addMinute, dueTimers, markFired, startTimer, type CookTimer } from '../lib/cook/timers'
 import { ringAlarm, unlockAudio } from '../lib/cook/alarm'
@@ -27,6 +29,7 @@ export default function CookMode() {
   const [sheetOpen, setSheetOpen] = useState(false)
   const [now, setNow] = useState(() => Date.now())
   const [wakeNoteHidden, setWakeNoteHidden] = useState(false)
+  const { toast, show } = useToast()
   const wake = useWakeLock(true)
   const touch = useRef<{ x: number; y: number } | null>(null)
 
@@ -217,7 +220,18 @@ export default function CookMode() {
           })
         }
         onClose={closeSheet}
+        onAddToShopping={async (items: Ingredient[]) => {
+          try {
+            // shopping_items.text is max 300 characters.
+            await addItems(items.map((i) => ingredientText(i).slice(0, 300)), recipe.id)
+            show(items.length === 1 ? 'מצרך אחד נוסף לרשימת הקניות' : `${items.length} מצרכים נוספו לרשימת הקניות`)
+          } catch (e) {
+            show('ההוספה לרשימת הקניות נכשלה', { error: true })
+            throw e
+          }
+        }}
       />
+      {toast}
       <TimerAlert timers={timers} onDismiss={cancel} onAddMinute={plusMinute} />
     </div>
   )

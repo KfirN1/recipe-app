@@ -14,6 +14,9 @@ export async function addItems(texts: string[], recipeId: string | null = null):
 
 export const ingredientText = (i: Ingredient) => (i.amount ? `${i.amount} ${i.name}` : i.name)
 
+/** "לבצק:" / "לרוטב:" rows from imported captions: a heading inside the ingredients list, not something to buy. */
+export const isSectionRow = (i: Ingredient) => !i.amount && i.name.trim().endsWith(':')
+
 export async function setChecked(id: string, checked: boolean): Promise<void> {
   unwrap(await supabase.from('shopping_items').update({ checked }).eq('id', id))
 }

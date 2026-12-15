@@ -1,6 +1,8 @@
 // Pure HTML / JSON-LD / oEmbed parsing for the import function.
 // No Deno APIs and no DOM: it runs in the Edge runtime and in vitest.
 
+import { parseRecipeText, type ParsedText } from './text.ts'
+
 /** Mirrors RecipeDraft in recipe-app/src/lib/types.ts, minus image_path (set after the copy). */
 export interface ParsedDraft {
   title: string
@@ -15,6 +17,20 @@ export interface ParsedDraft {
   tags?: string[]
   /** absolute http(s) URL of the remote image, to copy into storage */
   image_url?: string | null
+  /** structured = JSON-LD; rules = found in a caption/description; none = no recipe found */
+  parsed_by?: 'structured' | 'rules' | 'none'
+}
+
+/** Copies what the text parser found onto a draft. Returns whether it found a recipe. */
+export function applyParsedText(draft: ParsedDraft, t: ParsedText): boolean {
+  if (t.tags.length && !draft.tags?.length) draft.tags = t.tags
+  if (!t.found) return false
+  draft.ingredients = t.ingredients
+  draft.steps = t.steps
+  draft.servings ??= t.servings
+  draft.prep_minutes ??= t.prep_minutes
+  draft.cook_minutes ??= t.cook_minutes
+  return true
 }
 
 type Json = unknown
@@ -310,13 +326,24 @@ export function parseRecipeHtml(html: string, pageUrl: string, sourceType: Parse
     const tags = parseKeywords(recipe.keywords)
     if (tags.length) draft.tags = tags
     draft.image_url = pickImage(recipe.image, pageUrl) ?? pickImage(recipe.thumbnailUrl, pageUrl) ?? ogImage
+    draft.parsed_by = 'structured'
   } else {
-    draft.description = ogDescription || null
     draft.image_url = ogImage
+    const rawDescription = meta['og:description'] ?? meta['description'] ?? meta['twitter:description'] ?? ''
+    const caption = sourceType === 'instagram' ? instagramCaption(rawDescription) : rawDescription
+    const t = parseRecipeText(caption)
+    if (applyParsedText(draft, t)) {
+      draft.parsed_by = 'rules'
+      draft.description = t.intro && t.intro !== t.title ? t.intro : null
+      if (sourceType === 'instagram' && t.title) draft.title = shortTitle(t.title)
+    } else {
+      draft.parsed_by = 'none'
+      draft.description = sourceType === 'instagram' ? cleanText(caption, 5000) || null : ogDescription || null
+    }
   }
 
-  if (!draft.title) draft.title = ogTitle || htmlTitle(html)
-  if (!draft.description && ogDescription) draft.description = ogDescription
+  if (!draft.title) draft.title = (sourceType === 'instagram' ? instagramTitle(ogTitle) : ogTitle) || htmlTitle(html)
+  if (!draft.description && ogDescription && sourceType !== 'instagram') draft.description = ogDescription
   if (!draft.title) draft.title = fallbackTitle(pageUrl)
   return draft
 }
@@ -337,21 +364,40 @@ export function parseTikTokOEmbed(data: TikTokOEmbed, videoUrl: string): ParsedD
       .split(/\r?\n/)
       .map((l) => l.replace(/#[^\s#]+/g, '').replace(/\s+/g, ' ').trim())
       .find(Boolean) ?? ''
-  let title = firstLine
-  if (title.length > 80) {
-    const cut = title.slice(0, 80)
-    title = (cut.lastIndexOf(' ') > 40 ? cut.slice(0, cut.lastIndexOf(' ')) : cut).trimEnd() + '…'
-  }
+  const t = parseRecipeText(caption)
+  let title = shortTitle(t.found && t.title ? t.title : firstLine)
   if (!title) title = author ? `מתכון מטיקטוק של @${author}` : 'מתכון מטיקטוק'
-  const description = [caption, author ? `מאת @${author} בטיקטוק` : ''].filter(Boolean).join('\n\n').slice(0, 5000)
   const image = typeof data.thumbnail_url === 'string' ? absoluteUrl(data.thumbnail_url, videoUrl) : null
-  return {
-    title,
-    source_type: 'tiktok',
-    source_url: videoUrl,
-    description: description || null,
-    image_url: image,
-  }
+  const draft: ParsedDraft = { title, source_type: 'tiktok', source_url: videoUrl, image_url: image }
+  const found = applyParsedText(draft, t)
+  draft.parsed_by = found ? 'rules' : 'none'
+  // With a parsed recipe, the description keeps only the "story" part of the caption.
+  const body = found ? t.intro : caption
+  const description = [body, author ? `מאת @${author} בטיקטוק` : ''].filter(Boolean).join('\n\n').slice(0, 5000)
+  draft.description = description || null
+  return draft
+}
+
+/** At most 80 characters, cut at a word boundary. */
+export function shortTitle(s: string): string {
+  const title = s.trim()
+  if (title.length <= 80) return title
+  const cut = title.slice(0, 80)
+  return (cut.lastIndexOf(' ') > 40 ? cut.slice(0, cut.lastIndexOf(' ')) : cut).trimEnd() + '…'
+}
+
+/** og:description on Instagram: '1,234 likes, 56 comments - user on December 1, 2026: "caption"'. */
+export function instagramCaption(raw: string): string {
+  const m = raw.match(/^[\d.,KMkm\s]+(?:likes?|לייקים)[^:]*?:\s*([\s\S]*)$/)
+  if (!m) return /^[\d.,KMkm\s]+(?:likes?|לייקים)/.test(raw) ? '' : raw
+  return m[1].replace(/^["“]/, '').replace(/["”]\.?\s*$/, '').trim()
+}
+
+/** og:title on Instagram: 'Chef Noa on Instagram: "caption"' → the caption's first line. */
+function instagramTitle(ogTitle: string): string {
+  const m = ogTitle.match(/on Instagram:\s*["“]([\s\S]+?)["”]?\s*$/i)
+  if (!m) return ogTitle
+  return shortTitle(m[1].split(/\n/)[0].replace(/#[^\s#]+/g, '').replace(/\s+/g, ' ').trim()) || ogTitle
 }
 
 export function fallbackTitle(pageUrl: string): string {

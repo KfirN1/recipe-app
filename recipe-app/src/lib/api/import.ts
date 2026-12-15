@@ -1,8 +1,10 @@
 import { FunctionsHttpError } from '@supabase/supabase-js'
 import { supabase } from '../supabase'
-import type { RecipeDraft } from '../types'
+import type { RecipeDraft, SourceType } from '../types'
+// The same rule-based parser the import-recipe Edge Function uses for captions (pure TS, no Deno).
+import { parseRecipeText } from '../../../../supabase/functions/import-recipe/text.ts'
 
-// Track A owns this file.
+// Import: links through the import-recipe function, pasted text parsed on the phone.
 
 const MESSAGES: Record<string, string> = {
   invalid_url: 'הקישור לא תקין. בדקו שהעתקתם אותו במלואו.',
@@ -13,6 +15,7 @@ const MESSAGES: Record<string, string> = {
   too_many_redirects: 'הקישור מפנה יותר מדי פעמים.',
   fetch_failed: 'לא הצלחנו לקרוא את הדף. אפשר לנסות שוב או להוסיף ידנית.',
   unauthorized: 'פג תוקף החיבור. רעננו את האפליקציה ונסו שוב.',
+  no_recipe_found: 'לא מצאנו מצרכים או שלבים בטקסט. ודאו שהעתקתם את כל הכיתוב, או הוסיפו את המתכון ידנית.',
 }
 const NETWORK_ERROR = 'אין חיבור לשרת. בדקו את האינטרנט ונסו שוב.'
 
@@ -51,10 +54,52 @@ export function isSiteRefused(e: unknown): boolean {
 export const LINK_ONLY_NOTICE =
   'האתר לא איפשר לנו לקרוא את המתכון. שמרנו את הקישור, ואפשר להשלים את הפרטים או לשמור כמו שזה. הכפתור "למתכון המקורי" יפתח את האתר.'
 
+const sourceTypeOf = (url: string | null | undefined): SourceType => {
+  if (!url) return 'manual'
+  try {
+    const host = new URL(url).hostname
+    return /(^|\.)tiktok\.com$/.test(host) ? 'tiktok' : /(^|\.)instagram\.com$/.test(host) ? 'instagram' : 'website'
+  } catch {
+    return 'manual'
+  }
+}
+
+/**
+ * Turns pasted text (a TikTok/Instagram caption, a WhatsApp message…) into a draft, right on the
+ * phone: no server call. With `base` (a link import that found no recipe), the result keeps its
+ * link, title and image and adds the parsed ingredients and steps.
+ * Throws ImportError('no_recipe_found') when the text has neither ingredients nor steps.
+ */
+export function importFromText(text: string, base?: RecipeDraft): RecipeDraft {
+  const t = parseRecipeText(text)
+  if (!t.found) throw new ImportError('no_recipe_found')
+  const parsedTitle = t.title ? (t.title.length > 80 ? `${t.title.slice(0, 79).trimEnd()}…` : t.title) : ''
+  // Fallback titles from the import ("מתכון מטיקטוק", "מתכון מהאתר …") lose to a real one from the text.
+  const baseTitle = base?.title && !/^מתכון (?:מ|חדש)/.test(base.title) ? base.title : ''
+  return {
+    ...base,
+    title: baseTitle || parsedTitle || base?.title || '',
+    source_type: base?.source_type ?? 'manual',
+    source_url: base?.source_url ?? '',
+    // The intro is often just the title line again; then it adds nothing.
+    description: (t.intro && t.intro !== t.title ? t.intro : null) ?? base?.description ?? null,
+    ingredients: t.ingredients,
+    steps: t.steps,
+    servings: t.servings ?? base?.servings ?? null,
+    prep_minutes: t.prep_minutes ?? base?.prep_minutes ?? null,
+    cook_minutes: t.cook_minutes ?? base?.cook_minutes ?? null,
+    tags: t.tags.length ? t.tags : (base?.tags ?? []),
+    parsed_by: 'rules',
+  }
+}
+
+/** True when a link import came back with only a title/image: offer to paste the caption. */
+export const foundNoRecipe = (d: RecipeDraft) => d.parsed_by === 'none'
+
 /** A draft that keeps only the link, titled after the site ("מתכון מהאתר allrecipes.com"). */
 export function linkOnlyDraft(url: string): RecipeDraft {
   const host = new URL(url).hostname.replace(/^(www|m)\./, '')
-  const source_type = /(^|\.)tiktok\.com$/.test(host) ? 'tiktok' : /(^|\.)instagram\.com$/.test(host) ? 'instagram' : 'website'
+  const source_type = sourceTypeOf(url)
   // No hyphen after "מ": "מ-host" renders scrambled in RTL ("host-מ").
   return { title: `מתכון מהאתר ${host}`, source_type, source_url: url }
 }

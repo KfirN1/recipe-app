@@ -60,6 +60,12 @@ export interface RecipeDraft extends Partial<RecipeInput> {
   source_url: string
   /** the function already copied the image into the user's storage folder (remote CDN links expire) */
   image_path?: string | null
+  /**
+   * How the ingredients/steps were found: structured = the site's recipe data (JSON-LD),
+   * rules = parsed out of a caption or pasted text, none = no recipe found (only link, title, image).
+   * Absent on drafts that were not imported (manual, shared).
+   */
+  parsed_by?: 'structured' | 'rules' | 'none'
 }
 
 /** Route state for /new: AddFromLink and SharedRecipe navigate there with a draft to review. */

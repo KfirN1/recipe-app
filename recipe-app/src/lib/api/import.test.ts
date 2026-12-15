@@ -1,7 +1,7 @@
 import { describe, expect, it, vi } from 'vitest'
 
 vi.mock('../supabase', () => ({ supabase: {} }))
-const { extractUrl, shareTokenFromUrl, ImportError, isSiteRefused, linkOnlyDraft } = await import('./import')
+const { extractUrl, shareTokenFromUrl, ImportError, isSiteRefused, linkOnlyDraft, importFromText, foundNoRecipe } = await import('./import')
 
 describe('link-only fallback', () => {
   it('treats a site that refuses our server as a link-only save', () => {
@@ -42,5 +42,45 @@ describe('ImportError', () => {
   it('maps codes to Hebrew messages, with a fallback', () => {
     expect(new ImportError('timeout').message).toContain('לא ענה בזמן')
     expect(new ImportError('weird').message).toBe(new ImportError('fetch_failed').message)
+  })
+})
+
+describe('importFromText (pasted caption)', () => {
+  const caption = 'פנקייקים 🥞\nמצרכים:\nכוס קמח\n2 ביצים\nאופן הכנה:\n1. מערבבים\n2. מטגנים\n#פנקייק'
+
+  it('builds a manual draft from pasted text', () => {
+    expect(importFromText(caption)).toEqual({
+      title: 'פנקייקים 🥞',
+      source_type: 'manual',
+      source_url: '',
+      description: null,
+      ingredients: [
+        { amount: 'כוס', name: 'קמח' },
+        { amount: '2', name: 'ביצים' },
+      ],
+      steps: ['מערבבים', 'מטגנים'],
+      servings: null,
+      prep_minutes: null,
+      cook_minutes: null,
+      tags: ['פנקייק'],
+      parsed_by: 'rules',
+    })
+  })
+
+  it('keeps the link, image and a real title of a link import that found no recipe', () => {
+    const base = { title: 'מתכון מטיקטוק', source_type: 'tiktok' as const, source_url: 'https://vm.tiktok.com/x/', image_path: 'u/1.jpg', parsed_by: 'none' as const }
+    expect(foundNoRecipe(base)).toBe(true)
+    const d = importFromText(caption, base)
+    expect(d).toMatchObject({ title: 'פנקייקים 🥞', source_type: 'tiktok', source_url: 'https://vm.tiktok.com/x/', image_path: 'u/1.jpg', parsed_by: 'rules' })
+    expect(importFromText(caption, { ...base, title: 'הפנקייקים של דנה' }).title).toBe('הפנקייקים של דנה')
+  })
+
+  it('throws no_recipe_found for text without a recipe', () => {
+    expect(() => importFromText('איזה יום יפה')).toThrow(ImportError)
+    try {
+      importFromText('איזה יום יפה')
+    } catch (e) {
+      expect((e as InstanceType<typeof ImportError>).code).toBe('no_recipe_found')
+    }
   })
 })

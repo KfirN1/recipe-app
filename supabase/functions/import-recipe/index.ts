@@ -111,13 +111,13 @@ async function tiktokDraft(url: URL): Promise<ParsedDraft> {
     return parseTikTokOEmbed(data, url.href)
   } catch (e) {
     if (e instanceof ImportError && e.code === 'timeout') throw e
-    return { title: 'מתכון מטיקטוק', source_type: 'tiktok', source_url: url.href }
+    return { title: 'מתכון מטיקטוק', source_type: 'tiktok', source_url: url.href, parsed_by: 'none' }
   }
 }
 
 /** Link only: try the public og: tags once and give up quietly (no scraping workarounds). */
 async function instagramDraft(url: URL): Promise<ParsedDraft> {
-  const fallback: ParsedDraft = { title: 'מתכון מאינסטגרם', source_type: 'instagram', source_url: url.href }
+  const fallback: ParsedDraft = { title: 'מתכון מאינסטגרם', source_type: 'instagram', source_url: url.href, parsed_by: 'none' }
   try {
     const res = await safeFetch(url, 'text/html')
     if (!res.ok) return fallback

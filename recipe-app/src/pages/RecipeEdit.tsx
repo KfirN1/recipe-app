@@ -4,7 +4,7 @@ import { useLocation, useNavigate, useParams } from 'react-router-dom'
 import { createRecipe, getRecipe, imageUrl, removeImages, updateRecipe } from '../lib/api/recipes'
 import { uploadRecipeImage } from '../lib/image'
 import { useUserId } from '../lib/auth'
-import { CATEGORIES, type Ingredient, type NewRecipeRouteState } from '../lib/types'
+import { CATEGORIES, type Ingredient, type NewRecipeRouteState, type RecipeDraft } from '../lib/types'
 import { formFromRecipe, LIMITS, parseRecipeForm, type FormErrors, type RecipeForm } from '../components/recipe/validate'
 import ImagePicker from '../components/recipe/ImagePicker'
 import RowsEditor from '../components/recipe/RowsEditor'
@@ -113,7 +113,7 @@ export default function RecipeEdit() {
           ביטול
         </button>
       </header>
-      {draft && !id && <p className="rounded-xl bg-brand-100 p-3 text-sm text-brand-900">{notice ?? 'בדוק שהכל נכון, תקן אם צריך ולחץ "שמירה".'}</p>}
+      {draft && !id && <p className="rounded-xl bg-brand-100 p-3 text-sm text-brand-900">{notice ?? draftNotice(draft)}</p>}
 
       <section className={`${card} space-y-4`}>
         <Field label="שם המתכון *" error={errors.title}>
@@ -322,4 +322,11 @@ function NumberInput({ id, value, onChange }: { id: string; value: string; onCha
       className={input}
     />
   )
+}
+
+/** The hint above an imported draft: how it was filled in. */
+function draftNotice(draft: RecipeDraft): string {
+  if (draft.parsed_by === 'rules') return 'סידרנו את המצרכים והשלבים מתוך הטקסט. כדאי לעבור עליהם, לתקן אם צריך וללחוץ "שמירה".'
+  if (draft.parsed_by === 'none') return 'לא מצאנו מצרכים ושלבים, אז שמרנו את הקישור. אפשר להשלים כאן או לשמור כמו שזה.'
+  return 'בדוק שהכל נכון, תקן אם צריך ולחץ "שמירה".'
 }

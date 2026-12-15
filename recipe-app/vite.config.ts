@@ -52,6 +52,8 @@ export default defineConfig({
       },
     }),
   ],
+  // The app imports the caption parser from the import-recipe Edge Function (one copy of the rules).
+  server: { fs: { allow: ['.', '../supabase/functions/import-recipe'] } },
   test: {
     include: ['src/**/*.test.ts', '../supabase/functions/**/*.test.ts'],
   },

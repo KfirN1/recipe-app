@@ -2,7 +2,7 @@
 import { useEffect, useState } from 'react'
 import { Link, useNavigate, useParams } from 'react-router-dom'
 import { deleteRecipe, getRecipe, imageUrl, RecipeNotFoundError, setFavorite, updateRecipe } from '../lib/api/recipes'
-import { addItems, ingredientText } from '../lib/api/shopping'
+import { addItems, ingredientText, isSectionRow } from '../lib/api/shopping'
 import type { Recipe } from '../lib/types'
 import ShareButton from '../components/ShareButton'
 import FavoriteButton from '../components/recipe/FavoriteButton'
@@ -71,8 +71,12 @@ export default function RecipeView() {
     }
   }
 
-  async function addToShopping() {
-    const items = checked.size > 0 ? r.ingredients.filter((_, i) => checked.has(i)) : r.ingredients
+  /** Section rows such as "לבצק:" are headings, not things to buy. */
+  const buyable = r.ingredients.map((ing, i) => (isSectionRow(ing) ? -1 : i)).filter((i) => i >= 0)
+  const allChecked = buyable.length > 0 && buyable.every((i) => checked.has(i))
+
+  async function addToShopping(onlySelected: boolean) {
+    const items = r.ingredients.filter((ing, i) => !isSectionRow(ing) && (!onlySelected || checked.has(i)))
     // shopping_items.text is max 300 characters.
     const texts = items.map((i) => ingredientText(i).slice(0, 300))
     if (texts.length === 0) return
@@ -153,9 +157,26 @@ export default function RecipeView() {
 
         {r.ingredients.length > 0 && (
           <section className={card}>
-            <h2 className="mb-2 text-lg font-semibold">מרכיבים</h2>
+            <div className="mb-1 flex items-center justify-between gap-2">
+              <h2 className="text-lg font-semibold">מרכיבים</h2>
+              {buyable.length > 1 && (
+                <button
+                  type="button"
+                  onClick={() => setChecked(allChecked ? new Set() : new Set(buyable))}
+                  className="min-h-11 px-2 text-sm font-medium text-brand-700"
+                >
+                  {allChecked ? 'נקה בחירה' : 'בחר הכל'}
+                </button>
+              )}
+            </div>
+            <p className="mb-1 text-sm text-stone-500">סמנו מה חסר לכם בבית ונוסיף לרשימת הקניות.</p>
             <ul className="divide-y divide-stone-100">
-              {r.ingredients.map((ing, i) => (
+              {r.ingredients.map((ing, i) =>
+                isSectionRow(ing) ? (
+                  <li key={i} className="pt-3 pb-1 font-semibold text-stone-700">
+                    {ing.name}
+                  </li>
+                ) : (
                 <li key={i}>
                   <label className="flex min-h-11 cursor-pointer items-center gap-3 py-1">
                     <input
@@ -168,11 +189,22 @@ export default function RecipeView() {
                     {ing.amount && <span className="text-stone-500">{ing.amount}</span>}
                   </label>
                 </li>
-              ))}
+                ),
+              )}
             </ul>
-            <button type="button" onClick={addToShopping} disabled={busy} className={`${btnSecondary} mt-3 w-full`}>
-              🛒 הוסף לרשימת הקניות {checked.size > 0 ? `(${checked.size} נבחרו)` : '(הכל)'}
-            </button>
+            <div className="mt-3 flex flex-col gap-2">
+              <button
+                type="button"
+                onClick={() => addToShopping(true)}
+                disabled={busy || checked.size === 0}
+                className={`${btnPrimary} w-full`}
+              >
+                🛒 {checked.size === 0 ? 'סמנו מצרכים להוספה' : checked.size === 1 ? 'הוסף מצרך אחד לרשימת הקניות' : `הוסף ${checked.size} מצרכים לרשימת הקניות`}
+              </button>
+              <button type="button" onClick={() => addToShopping(false)} disabled={busy} className={`${btnSecondary} w-full`}>
+                הוסף את כל המצרכים ({buyable.length})
+              </button>
+            </div>
           </section>
         )}
 

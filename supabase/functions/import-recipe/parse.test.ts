@@ -7,6 +7,7 @@ import {
   isoDurationToMinutes,
   parseInstructions,
   parseRecipeHtml,
+  instagramCaption,
   parseTikTokOEmbed,
   parseYield,
   pickImage,
@@ -121,6 +122,7 @@ describe('parseRecipeHtml: fallbacks', () => {
       source_url: 'https://smallblog.example/lemon-bars',
       description: 'Tangy, buttery lemon bars.',
       image_url: 'https://cdn.smallblog.example/lemon-bars.webp',
+      parsed_by: 'none',
     })
   })
 
@@ -140,8 +142,34 @@ describe('parseRecipeHtml: fallbacks', () => {
   it('reads Instagram og tags as a link-only draft', () => {
     const d = parseRecipeHtml(fixture('instagram.html'), 'https://www.instagram.com/p/ABC123/', 'instagram')
     expect(d.source_type).toBe('instagram')
-    expect(d.title).toBe('Chef Noa on Instagram: "פסטה ברוטב עגבניות בעשר דקות 🍝"')
+    expect(d.title).toBe('פסטה ברוטב עגבניות בעשר דקות 🍝')
+    expect(d.description).toBeNull()
+    expect(d.parsed_by).toBe('none')
     expect(d.image_url).toBe('https://scontent.cdninstagram.com/v/t51.2885-15/123_n.jpg?stp=dst-jpg')
+  })
+
+  it('parses an Instagram caption out of og:description', () => {
+    const caption =
+      '2,345 likes, 61 comments - chefnoa on December 3, 2026: &quot;פסטה ברוטב עגבניות 🍝\nמצרכים:\n500 גרם פסטה\n1 פחית עגבניות\nאופן הכנה:\nמבשלים את הפסטה.\nמוסיפים את הרוטב. #פסטה&quot;. '
+    const html = `<html><head><meta property="og:title" content="Chef Noa on Instagram: &quot;פסטה&quot;"><meta property="og:description" content="${caption}"></head></html>`
+    const d = parseRecipeHtml(html, 'https://www.instagram.com/reel/XYZ/', 'instagram')
+    expect(d.parsed_by).toBe('rules')
+    expect(d.title).toBe('פסטה ברוטב עגבניות 🍝')
+    expect(d.ingredients).toEqual([
+      { amount: '500 גרם', name: 'פסטה' },
+      { amount: '1 פחית', name: 'עגבניות' },
+    ])
+    expect(d.steps).toEqual(['מבשלים את הפסטה.', 'מוסיפים את הרוטב.'])
+    expect(d.tags).toEqual(['פסטה'])
+  })
+
+  it('parses a recipe from og:description on a site without JSON-LD', () => {
+    const html =
+      '<html><head><title>Blog</title><meta name="description" content="Ingredients: 2 cups flour, 1 egg, 1 cup milk. Method: Mix everything and fry."></head></html>'
+    const d = parseRecipeHtml(html, 'https://blog.example/pancakes')
+    expect(d.parsed_by).toBe('rules')
+    expect(d.ingredients?.map((i) => i.name)).toEqual(['flour', 'egg', 'milk'])
+    expect(d.steps).toEqual(['Mix everything and fry.'])
   })
 })
 
@@ -149,13 +177,26 @@ describe('parseTikTokOEmbed', () => {
   const data = JSON.parse(fixture('tiktok-oembed.json'))
   const d = parseTikTokOEmbed(data, 'https://vm.tiktok.com/ZMabc123/')
 
-  it('uses the caption first line (no hashtags) as title, the full caption as description', () => {
+  it('uses the caption first line (no hashtags) as title and parses the ingredients out of it', () => {
     expect(d.title).toBe('פנקייקים אווריריים ב-5 דקות 🥞')
     expect(d.source_type).toBe('tiktok')
     expect(d.source_url).toBe('https://vm.tiktok.com/ZMabc123/')
-    expect(d.description).toContain('מצרכים: כוס קמח, ביצה, כוס חלב')
-    expect(d.description).toContain('מאת @cookwithdana בטיקטוק')
+    expect(d.parsed_by).toBe('rules')
+    expect(d.ingredients).toEqual([
+      { amount: 'כוס', name: 'קמח' },
+      { name: 'ביצה' },
+      { amount: 'כוס', name: 'חלב' },
+    ])
+    expect(d.tags).toEqual(['פנקייק'])
+    expect(d.description).toBe('פנקייקים אווריריים ב-5 דקות 🥞\n\nמאת @cookwithdana בטיקטוק')
     expect(d.image_url).toBe('https://p16-sign-va.tiktokcdn.com/obj/tos-maliva-p-0068/abc123~tplv-dmt-logom.jpeg')
+  })
+
+  it('keeps the whole caption as description when it has no recipe', () => {
+    const t = parseTikTokOEmbed({ title: 'הכי טעים שיש 😍 מי רוצה מתכון?', author_unique_id: 'x' }, 'https://www.tiktok.com/@x/video/1')
+    expect(t.parsed_by).toBe('none')
+    expect(t.ingredients).toBeUndefined()
+    expect(t.description).toBe('הכי טעים שיש 😍 מי רוצה מתכון?\n\nמאת @x בטיקטוק')
   })
 
   it('falls back to the author when the caption is only hashtags or empty', () => {
@@ -170,6 +211,14 @@ describe('parseTikTokOEmbed', () => {
     const t = parseTikTokOEmbed({ title: long }, 'https://www.tiktok.com/@x/video/1').title
     expect(t.length).toBeLessThanOrEqual(81)
     expect(t.endsWith('…')).toBe(true)
+  })
+})
+
+describe('instagramCaption', () => {
+  it('strips the likes/comments prefix and the quotes', () => {
+    expect(instagramCaption('1,234 likes, 56 comments - chefnoa on December 1, 2026: "שלום\nעולם".')).toBe('שלום\nעולם')
+    expect(instagramCaption('1,234 likes, 56 comments - chefnoa on December 1, 2026')).toBe('')
+    expect(instagramCaption('Just a description')).toBe('Just a description')
   })
 })
 
