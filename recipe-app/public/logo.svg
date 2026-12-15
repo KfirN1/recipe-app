@@ -1,10 +1,11 @@
 <svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 512 512">
-  <rect width="512" height="512" rx="112" fill="#c2410c"/>
-  <!-- open book -->
-  <path d="M96 168c56-24 112-24 160 8v216c-48-32-104-32-160-8z" fill="#fffaf3"/>
-  <path d="M416 168c-56-24-112-24-160 8v216c48-32 104-32 160-8z" fill="#fde7d4"/>
-  <!-- steam -->
-  <path d="M216 132c-16-20 16-36 0-60M256 128c-16-20 16-36 0-60M296 132c-16-20 16-36 0-60" stroke="#fffaf3" stroke-width="14" stroke-linecap="round" fill="none"/>
-  <!-- heart -->
-  <path d="M336 250c-14-22-48-12-44 14 3 18 28 34 44 46 16-12 41-28 44-46 4-26-30-36-44-14z" fill="#c2410c"/>
+  <!-- Square on purpose: iOS and Android round the corners themselves. -->
+  <rect width="512" height="512" fill="#0f766e"/>
+  <!-- chef hat -->
+  <circle cx="178" cy="212" r="78" fill="#ffffff"/>
+  <circle cx="334" cy="212" r="78" fill="#ffffff"/>
+  <circle cx="256" cy="168" r="94" fill="#ffffff"/>
+  <rect x="164" y="230" width="184" height="126" fill="#ffffff"/>
+  <rect x="164" y="350" width="184" height="54" rx="12" fill="#ccfbf1"/>
+  <path d="M214 256v80M256 256v80M298 256v80" stroke="#99f6e4" stroke-width="10" stroke-linecap="round"/>
 </svg>

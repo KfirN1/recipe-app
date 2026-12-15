@@ -24,7 +24,7 @@ export default defineConfig({
         scope: base,
         display: 'standalone',
         background_color: '#fffaf3',
-        theme_color: '#c2410c',
+        theme_color: '#0f766e',
         // Android: lets users pick this app from the share sheet (e.g. in TikTok).
         // iOS ignores share_target.
         share_target: {
