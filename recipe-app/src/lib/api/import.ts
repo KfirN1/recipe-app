@@ -40,6 +40,12 @@ export function shareTokenFromUrl(text: string): string | null {
   return m ? m[1] : null
 }
 
+/** Token of one of our own shopping-list links (`…#/l/<token>`), or null. */
+export function listShareTokenFromUrl(text: string): string | null {
+  const m = text.match(/#\/l\/([A-Za-z0-9_-]{16,64})/)
+  return m ? m[1] : null
+}
+
 /**
  * Errors where the site itself would not let our server read the page (bot protection,
  * slow or huge pages). The link is fine for a person, so we save it as a link-only recipe.

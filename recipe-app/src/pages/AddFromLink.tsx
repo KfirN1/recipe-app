@@ -9,6 +9,7 @@ import {
   LINK_ONLY_NOTICE,
   linkOnlyDraft,
   shareTokenFromUrl,
+  listShareTokenFromUrl,
 } from '../lib/api/import'
 import type { NewRecipeRouteState, RecipeDraft } from '../lib/types'
 
@@ -62,6 +63,11 @@ export default function AddFromLink() {
     const token = shareTokenFromUrl(trimmed)
     if (token) {
       navigate(`/s/${token}`)
+      return
+    }
+    const listToken = listShareTokenFromUrl(trimmed)
+    if (listToken) {
+      navigate(`/l/${listToken}`)
       return
     }
     const url = extractUrl(trimmed) ?? (/^[\w.-]+\.[a-z]{2,}(\/\S*)?$/i.test(trimmed) ? `https://${trimmed}` : null)

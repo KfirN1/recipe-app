@@ -3,7 +3,7 @@ import type { User } from '@supabase/supabase-js'
 import { supabase, unwrap, IMAGE_BUCKET } from '../supabase'
 
 import { listRecipes, createRecipes } from './recipes'
-import { listItems } from './shopping'
+import { deleteSharing, listItems } from './shopping'
 import { parseBackup, type BackupFile } from '../../components/recipe/backup'
 
 // ───────────── email backup (anonymous -> permanent user) ─────────────
@@ -121,8 +121,10 @@ export async function importAll(json: unknown, userId: string): Promise<ImportRe
  * The (anonymous) auth user itself stays: deleting it needs the service role.
  */
 export async function deleteAllData(userId: string): Promise<void> {
-  // Shopping items first (they reference recipes), then share links go with recipes (on delete cascade).
-  unwrap(await supabase.from('shopping_items').delete().not('id', 'is', null))
+  // Shopping sharing first, then my own shopping items (they reference recipes; RLS would also
+  // let me delete a shared list I joined, so filter by user), then recipes (share links cascade).
+  await deleteSharing()
+  unwrap(await supabase.from('shopping_items').delete().eq('user_id', userId))
   unwrap(await supabase.from('recipes').delete().not('id', 'is', null))
 
   const bucket = supabase.storage.from(IMAGE_BUCKET)

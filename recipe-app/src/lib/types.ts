@@ -45,6 +45,36 @@ export interface ShoppingItem {
   created_at: string
 }
 
+/** A link to my shopping list (table shopping_shares). */
+export interface ShoppingShare {
+  token: string
+  owner_id: string
+  created_at: string
+  revoked_at: string | null
+}
+
+/** What shared_shopping_list(token) returns: the list behind a link, for the join-or-copy screen. */
+export interface SharedShoppingList {
+  is_owner: boolean
+  is_member: boolean
+  items: { text: string; checked: boolean }[]
+}
+
+/** Which list the Shopping page shows: my own, or the shared one I joined (table shopping_members). */
+export interface ShoppingListContext {
+  me: string
+  /** user_id of the rows on the list I use now (me, unless I joined someone's list) */
+  ownerId: string
+  isMember: boolean
+  /** how many people joined my own list */
+  memberCount: number
+}
+
+/** Route state for /shopping: a message to show once the list opens. */
+export interface ShoppingRouteState {
+  notice?: string
+}
+
 export interface RecipeShare {
   token: string
   recipe_id: string

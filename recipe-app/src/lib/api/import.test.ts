@@ -1,7 +1,7 @@
 import { describe, expect, it, vi } from 'vitest'
 
 vi.mock('../supabase', () => ({ supabase: {} }))
-const { extractUrl, shareTokenFromUrl, ImportError, isSiteRefused, linkOnlyDraft, importFromText, foundNoRecipe } = await import('./import')
+const { extractUrl, shareTokenFromUrl, listShareTokenFromUrl, ImportError, isSiteRefused, linkOnlyDraft, importFromText, foundNoRecipe } = await import('./import')
 
 describe('link-only fallback', () => {
   it('treats a site that refuses our server as a link-only save', () => {
@@ -35,6 +35,13 @@ describe('shareTokenFromUrl', () => {
     expect(shareTokenFromUrl('https://kfirn1.github.io/recipe-app/#/s/AbCdEf0123456789_-xyZ')).toBe('AbCdEf0123456789_-xyZ')
     expect(shareTokenFromUrl('https://kfirn1.github.io/recipe-app/#/recipe/123')).toBeNull()
     expect(shareTokenFromUrl('https://example.com/#/s/short')).toBeNull()
+  })
+
+  it('tells recipe links from shopping-list links', () => {
+    const list = 'https://kfirn1.github.io/recipe-app/#/l/AbCdEf0123456789_-xyZ'
+    expect(listShareTokenFromUrl(list)).toBe('AbCdEf0123456789_-xyZ')
+    expect(shareTokenFromUrl(list)).toBeNull()
+    expect(listShareTokenFromUrl('https://kfirn1.github.io/recipe-app/#/s/AbCdEf0123456789_-xyZ')).toBeNull()
   })
 })
 

@@ -14,6 +14,7 @@ const Settings = lazy(() => import('./pages/Settings'))
 const Privacy = lazy(() => import('./pages/Privacy'))
 const InstallHelp = lazy(() => import('./pages/InstallHelp'))
 const SharedRecipe = lazy(() => import('./pages/SharedRecipe'))
+const SharedShoppingList = lazy(() => import('./pages/SharedShoppingList'))
 
 const loading = <p className="p-8 text-center text-stone-500">טוען…</p>
 
@@ -37,7 +38,8 @@ function Gate() {
         <Route path="/new" element={<RecipeEdit />} /> {/* B, accepts NewRecipeRouteState */}
         <Route path="/add" element={<AddFromLink />} /> {/* A, ?url= prefill */}
         <Route path="/s/:token" element={<SharedRecipe />} /> {/* A */}
-        <Route path="/shopping" element={<Shopping />} /> {/* C */}
+        <Route path="/shopping" element={<Shopping />} /> {/* C, accepts ShoppingRouteState */}
+        <Route path="/l/:token" element={<SharedShoppingList />} /> {/* shared shopping list: join or copy */}
         <Route path="/settings" element={<Settings />} /> {/* B */}
         <Route path="/privacy" element={<Privacy />} /> {/* B */}
         <Route path="/install" element={<InstallHelp />} /> {/* C */}
