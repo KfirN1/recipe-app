@@ -110,7 +110,7 @@ function NameSection({ show }: { show: Show }) {
           value={name}
           onChange={(e) => setName(e.target.value)}
           maxLength={MAX_NAME}
-          placeholder="למשל: כפיר"
+          placeholder="השם שלכם"
           className={`${input} min-w-0 flex-1`}
         />
         <button type="submit" disabled={saving || name.trim() === saved} className={btnPrimary}>

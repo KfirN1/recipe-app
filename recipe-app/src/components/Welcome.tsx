@@ -111,7 +111,7 @@ export default function Welcome({ onDone }: { onDone: () => void }) {
                   value={name}
                   onChange={(e) => setName(e.target.value)}
                   maxLength={MAX_NAME}
-                  placeholder="למשל: כפיר"
+                  placeholder="השם שלכם"
                   className="min-h-12 rounded-xl border border-stone-300 bg-white px-4 text-lg"
                 />
               </label>

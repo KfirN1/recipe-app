@@ -510,7 +510,7 @@ export default function Shopping() {
                       value={nameDraft}
                       onChange={(e) => setNameDraft(e.target.value)}
                       maxLength={MAX_NAME}
-                      placeholder="למשל: כפיר"
+                      placeholder="השם שלכם"
                       className="min-h-11 rounded-xl border border-stone-300 px-3 text-base text-stone-900"
                     />
                   </label>

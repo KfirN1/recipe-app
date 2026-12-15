@@ -1,11 +1,10 @@
 import { useEffect, useRef, useState } from 'react'
 import { createShare, getActiveShare, revokeShare, shareLink } from '../lib/api/share'
 import { cachedName, MAX_NAME, setMyName } from '../lib/api/profile'
-import { buildRecipeText } from '../lib/recipeText'
 import type { Recipe } from '../lib/types'
 
 // One "שיתוף" button that opens a sheet: a link that opens in the other person's app and saves
-// the recipe there with credit, or the recipe as plain text. Same pattern as the shopping list.
+// the recipe there with credit. Same pattern as the shopping list.
 
 export default function ShareButton({ recipe }: { recipe: Recipe }) {
   const [open, setOpen] = useState(false)
@@ -78,11 +77,6 @@ export default function ShareButton({ recipe }: { recipe: Recipe }) {
     void deliver({ title: recipe.title, text, url: link }, `${text} ${link}`, 'הקישור הועתק. אפשר להדביק אותו בוואטסאפ.')
   }
 
-  function sendText() {
-    const text = buildRecipeText(recipe)
-    void deliver({ title: recipe.title, text }, text, 'המתכון הועתק. אפשר להדביק אותו בוואטסאפ.')
-  }
-
   async function onRevoke() {
     if (!token) return
     if (!window.confirm('לבטל את הקישור? מי שקיבל אותו לא יוכל לפתוח אותו יותר. עותקים שכבר נשמרו יישארו אצלם.')) return
@@ -126,7 +120,7 @@ export default function ShareButton({ recipe }: { recipe: Recipe }) {
                   value={nameDraft}
                   onChange={(e) => setNameDraft(e.target.value)}
                   maxLength={MAX_NAME}
-                  placeholder="למשל: כפיר"
+                  placeholder="השם שלכם"
                   className="min-h-11 rounded-xl border border-stone-300 px-3 text-base text-stone-900"
                 />
               </label>
@@ -140,13 +134,6 @@ export default function ShareButton({ recipe }: { recipe: Recipe }) {
               <span className="text-sm text-white/90">
                 נפתח באפליקציה של מי שמקבל, והוא יכול לשמור את המתכון אצלו עם קרדיט.
               </span>
-            </button>
-            <button
-              onClick={sendText}
-              className="flex min-h-16 flex-col items-start gap-1 rounded-2xl border border-brand-700 bg-white px-5 py-3 text-start text-brand-900"
-            >
-              <span className="text-lg font-semibold">📝 שליחה כטקסט</span>
-              <span className="text-sm text-stone-600">המצרכים והשלבים כהודעה רגילה. מתאים למי שאין לו את האפליקציה.</span>
             </button>
             <div className="flex items-center justify-between gap-2">
               {token ? (
