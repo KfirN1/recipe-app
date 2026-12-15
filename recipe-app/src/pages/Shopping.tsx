@@ -64,25 +64,31 @@ export default function Shopping() {
     }
   }
 
+  /** Puts removed items back after a failed delete, without undoing changes made meanwhile. */
+  const restore = (removed: ShoppingItemWithRecipe[]) =>
+    setItems((list) => {
+      const ids = new Set((list ?? []).map((i) => i.id))
+      return [...(list ?? []), ...removed.filter((i) => !ids.has(i.id))]
+    })
+
   async function remove(item: ShoppingItemWithRecipe) {
-    const before = items
     setItems((list) => list?.filter((i) => i.id !== item.id) ?? null)
     try {
       await deleteItem(item.id)
     } catch {
-      setItems(before)
+      restore([item])
       failed()
     }
   }
 
   async function removeChecked() {
     if (checkedCount === 0) return
-    const before = items
+    const removed = (items ?? []).filter((i) => i.checked)
     setItems((list) => list?.filter((i) => !i.checked) ?? null)
     try {
       await clearChecked()
     } catch {
-      setItems(before)
+      restore(removed)
       failed()
     }
   }

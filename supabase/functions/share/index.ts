@@ -36,6 +36,14 @@ function serviceKey(): string {
   }
 }
 
+/** `<owner uid>/<one file name>`: no sub-folders, no `..`, nothing outside the owner's folder. */
+function isOwnImagePath(path: string, ownerId: string): boolean {
+  const prefix = `${ownerId}/`
+  if (!path.startsWith(prefix)) return false
+  const name = path.slice(prefix.length)
+  return /^[A-Za-z0-9._-]+$/.test(name) && !name.includes('..')
+}
+
 Deno.serve(async (req) => {
   if (req.method === 'OPTIONS') return new Response('ok', { headers: CORS })
   if (req.method !== 'GET' && req.method !== 'POST') return json({ error: 'method_not_allowed' }, 405)
@@ -79,6 +87,9 @@ Deno.serve(async (req) => {
     if (recipeError) throw recipeError
     if (!recipe) return json({ error: 'not_found' }, 404)
     const r = recipe as unknown as Record<string, unknown> & { id: string; user_id: string; image_path: string | null }
+    // image_path is a column the owner can edit. The service role can read every user's files,
+    // so only ever touch a path inside the owner's own folder.
+    if (r.image_path && !isOwnImagePath(r.image_path, r.user_id)) r.image_path = null
 
     const publicRecipe = Object.fromEntries(PUBLIC_FIELDS.map((k) => [k, r[k] ?? null]))
     publicRecipe.ingredients ??= []

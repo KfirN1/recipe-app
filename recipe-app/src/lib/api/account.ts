@@ -79,15 +79,29 @@ export async function importAll(json: unknown, userId: string): Promise<ImportRe
       if (oldId) idMap.set(oldId, id)
       let image_path = input.image_path
       if (image_path) {
-        const copy = `${userId}/${crypto.randomUUID()}.jpg`
+        // Keep the original's extension: imported pictures can be .png or .webp.
+        const ext = image_path.match(/\.(jpe?g|png|webp)$/i)?.[1].toLowerCase() ?? 'jpg'
+        const copy = `${userId}/${crypto.randomUUID()}.${ext}`
         const { error } = await bucket.copy(image_path, copy)
         image_path = error ? null : copy // a missing original just means no picture
       }
       return { ...input, image_path, id }
     }),
   )
-  // Chunks keep each request small.
-  for (let i = 0; i < rows.length; i += 50) await createRecipes(rows.slice(i, i + 50))
+  // Chunks keep each request small. If one fails, drop the picture copies of the rows that
+  // were not saved and say how far the import got, so a retry doesn't look like a clean start.
+  let saved = 0
+  try {
+    for (; saved < rows.length; saved += 50) await createRecipes(rows.slice(saved, saved + 50))
+  } catch {
+    const orphans = rows.slice(saved).flatMap((r) => (r.image_path ? [r.image_path] : []))
+    if (orphans.length) await bucket.remove(orphans).catch(() => {})
+    throw new Error(
+      saved > 0
+        ? `הייבוא נעצר באמצע: ${saved} מתכונים נשמרו ו־${rows.length - saved} לא. ייבוא חוזר של אותו קובץ ישכפל את מה שכבר נשמר.`
+        : 'הייבוא נכשל ולא נשמר דבר. בדוק את החיבור ונסה שוב.',
+    )
+  }
 
   const items = parsed.shoppingItems.map((it) => ({
     text: it.text,

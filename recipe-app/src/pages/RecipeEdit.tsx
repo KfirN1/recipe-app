@@ -96,13 +96,20 @@ export default function RecipeEdit() {
     }
   }
 
+  /** An imported draft's picture was already uploaded; if the draft is dropped, nothing else uses it. */
+  function cancel() {
+    if (!id && draft?.image_path) removeImages([draft.image_path]).catch(() => {})
+    if (history.length > 1) navigate(-1)
+    else navigate('/')
+  }
+
   const imageShown = file ? null : f.image_path ? imageSrc : null
 
   return (
     <form onSubmit={save} noValidate className="space-y-4">
       <header className="flex items-center justify-between gap-2">
         <h1 className="text-2xl font-bold">{id ? 'עריכת מתכון' : draft ? 'בדיקת המתכון לפני שמירה' : 'מתכון חדש'}</h1>
-        <button type="button" className={btnSecondary} onClick={() => (history.length > 1 ? navigate(-1) : navigate('/'))}>
+        <button type="button" className={btnSecondary} onClick={cancel}>
           ביטול
         </button>
       </header>
