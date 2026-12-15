@@ -15,7 +15,7 @@ export default defineConfig({
       registerType: 'autoUpdate',
       pwaAssets: { config: true },
       manifest: {
-        name: 'המתכונים שלי',
+        name: 'מתכונים',
         short_name: 'מתכונים',
         description: 'שמירת מתכונים מטיקטוק, אינסטגרם, אתרים ומהמטבח שלך',
         lang: 'he',
