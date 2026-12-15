@@ -37,6 +37,28 @@ export function shareTokenFromUrl(text: string): string | null {
   return m ? m[1] : null
 }
 
+/**
+ * Errors where the site itself would not let our server read the page (bot protection,
+ * slow or huge pages). The link is fine for a person, so we save it as a link-only recipe.
+ * Not here: a dead link (not_found), a blocked/invalid address, auth or no network.
+ */
+const SITE_REFUSED = new Set(['fetch_failed', 'timeout', 'too_large', 'too_many_redirects'])
+
+export function isSiteRefused(e: unknown): boolean {
+  return e instanceof ImportError && SITE_REFUSED.has(e.code)
+}
+
+export const LINK_ONLY_NOTICE =
+  'האתר לא איפשר לנו לקרוא את המתכון. שמרנו את הקישור, ואפשר להשלים את הפרטים או לשמור כמו שזה. הכפתור "למתכון המקורי" יפתח את האתר.'
+
+/** A draft that keeps only the link, titled after the site ("מתכון מהאתר allrecipes.com"). */
+export function linkOnlyDraft(url: string): RecipeDraft {
+  const host = new URL(url).hostname.replace(/^(www|m)\./, '')
+  const source_type = /(^|\.)tiktok\.com$/.test(host) ? 'tiktok' : /(^|\.)instagram\.com$/.test(host) ? 'instagram' : 'website'
+  // No hyphen after "מ": "מ-host" renders scrambled in RTL ("host-מ").
+  return { title: `מתכון מהאתר ${host}`, source_type, source_url: url }
+}
+
 /** Calls the import-recipe Edge Function and returns a draft to review. */
 export async function importFromUrl(url: string): Promise<RecipeDraft> {
   const { data, error } = await supabase.functions.invoke<RecipeDraft>('import-recipe', { body: { url } })

@@ -65,6 +65,8 @@ export interface RecipeDraft extends Partial<RecipeInput> {
 /** Route state for /new: AddFromLink and SharedRecipe navigate there with a draft to review. */
 export interface NewRecipeRouteState {
   draft?: RecipeDraft
+  /** Shown above the form instead of the usual "check before saving" hint (Hebrew). */
+  notice?: string
 }
 
 /** Read-only view of a shared recipe, returned by the share function. */

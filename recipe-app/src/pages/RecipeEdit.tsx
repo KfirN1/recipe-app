@@ -16,7 +16,9 @@ export default function RecipeEdit() {
   const location = useLocation()
   const navigate = useNavigate()
   const userId = useUserId()
-  const draft = (location.state as NewRecipeRouteState | null)?.draft
+  const routeState = location.state as NewRecipeRouteState | null
+  const draft = routeState?.draft
+  const notice = routeState?.notice
 
   const [form, setForm] = useState<RecipeForm | null>(() => (id ? null : formFromRecipe(draft)))
   /** image_path stored on the row when the page opened (to clean up if replaced) */
@@ -104,7 +106,7 @@ export default function RecipeEdit() {
           ביטול
         </button>
       </header>
-      {draft && !id && <p className="rounded-xl bg-brand-100 p-3 text-sm text-brand-900">בדוק שהכל נכון, תקן אם צריך ולחץ "שמירה".</p>}
+      {draft && !id && <p className="rounded-xl bg-brand-100 p-3 text-sm text-brand-900">{notice ?? 'בדוק שהכל נכון, תקן אם צריך ולחץ "שמירה".'}</p>}
 
       <section className={`${card} space-y-4`}>
         <Field label="שם המתכון *" error={errors.title}>

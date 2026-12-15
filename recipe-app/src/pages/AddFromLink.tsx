@@ -1,6 +1,6 @@
 import { useEffect, useEffectEvent, useRef, useState, type FormEvent } from 'react'
 import { Link, useNavigate, useSearchParams } from 'react-router-dom'
-import { extractUrl, importFromUrl, shareTokenFromUrl } from '../lib/api/import'
+import { extractUrl, importFromUrl, isSiteRefused, LINK_ONLY_NOTICE, linkOnlyDraft, shareTokenFromUrl } from '../lib/api/import'
 import type { NewRecipeRouteState } from '../lib/types'
 
 // Track A owns this page: #/add, and #/add?url=… (Android share_target lands here).
@@ -53,6 +53,12 @@ export default function AddFromLink() {
       navigate('/new', { state, replace: true })
     } catch (e) {
       if (!mounted.current || id !== requestId.current) return
+      if (isSiteRefused(e)) {
+        // The site blocks servers, not people: keep the link and let the user finish by hand.
+        const state: NewRecipeRouteState = { draft: linkOnlyDraft(url), notice: LINK_ONLY_NOTICE }
+        navigate('/new', { state, replace: true })
+        return
+      }
       setError((e as Error).message)
       setLoading(false)
     }

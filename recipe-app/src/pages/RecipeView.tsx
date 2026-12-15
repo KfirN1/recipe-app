@@ -145,7 +145,7 @@ export default function RecipeView() {
               {r.source_type === 'tiktok' || r.source_type === 'instagram' ? '▶️' : '🔗'} {sourceButtonLabel(r.source_type)}
             </a>
             <p className="mt-1 text-center text-xs text-stone-500">
-              קרדיט: המתכון במקור מ־{host ?? 'קישור חיצוני'}. כל הזכויות שמורות ליוצר/ת.
+              קרדיט: המתכון במקור מהאתר <bdi dir="ltr">{host ?? 'קישור חיצוני'}</bdi>. כל הזכויות שמורות ליוצר/ת.
             </p>
           </div>
         )}

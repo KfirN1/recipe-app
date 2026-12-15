@@ -1,7 +1,25 @@
 import { describe, expect, it, vi } from 'vitest'
 
 vi.mock('../supabase', () => ({ supabase: {} }))
-const { extractUrl, shareTokenFromUrl, ImportError } = await import('./import')
+const { extractUrl, shareTokenFromUrl, ImportError, isSiteRefused, linkOnlyDraft } = await import('./import')
+
+describe('link-only fallback', () => {
+  it('treats a site that refuses our server as a link-only save', () => {
+    for (const code of ['fetch_failed', 'timeout', 'too_large', 'too_many_redirects']) expect(isSiteRefused(new ImportError(code))).toBe(true)
+  })
+  it('still shows an error for dead, invalid or blocked links and network problems', () => {
+    for (const code of ['not_found', 'invalid_url', 'blocked_url', 'unauthorized']) expect(isSiteRefused(new ImportError(code))).toBe(false)
+    expect(isSiteRefused(new Error('אין חיבור לשרת'))).toBe(false)
+  })
+  it('builds a draft titled after the site that keeps the link', () => {
+    expect(linkOnlyDraft('https://www.allrecipes.com/recipe/10813/x/')).toEqual({
+      title: 'מתכון מהאתר allrecipes.com',
+      source_type: 'website',
+      source_url: 'https://www.allrecipes.com/recipe/10813/x/',
+    })
+    expect(linkOnlyDraft('https://www.instagram.com/p/abc/').source_type).toBe('instagram')
+  })
+})
 
 describe('extractUrl', () => {
   it('finds the URL inside shared text', () => {
