@@ -1,5 +1,297 @@
-// Track B owns this page. Placeholder from the scaffold.
+// Track B owns this page.
+import { useEffect, useState } from 'react'
+import { Link, useNavigate, useParams } from 'react-router-dom'
+import { deleteRecipe, getRecipe, imageUrl, RecipeNotFoundError, setFavorite, updateRecipe } from '../lib/api/recipes'
+import { addItems, ingredientText } from '../lib/api/shopping'
+import type { Recipe } from '../lib/types'
+import ShareButton from '../components/ShareButton'
+import FavoriteButton from '../components/recipe/FavoriteButton'
+import RecipeImage from '../components/recipe/RecipeImage'
+import SourceBadge from '../components/recipe/SourceBadge'
+import { useToast } from '../components/recipe/Toast'
+import { sourceButtonLabel, sourceHost } from '../components/recipe/source'
+import { LIMITS } from '../components/recipe/validate'
+import { btnDanger, btnPrimary, btnSecondary, card, input } from '../components/recipe/ui'
 
 export default function RecipeView() {
-  return <h1 className="text-2xl font-bold">מתכון</h1>
+  const { id = '' } = useParams()
+  const navigate = useNavigate()
+  const [recipe, setRecipe] = useState<Recipe | null>(null)
+  const [image, setImage] = useState<string | null>(null)
+  // Which id the result belongs to, so navigating to another recipe shows "loading" without an extra render.
+  const [result, setResult] = useState<{ id: string; status: 'ready' | 'missing' | 'error' } | null>(null)
+  const state = result?.id === id ? result.status : 'loading'
+  const [checked, setChecked] = useState<Set<number>>(new Set())
+  const [busy, setBusy] = useState(false)
+  const { toast, show } = useToast()
+
+  useEffect(() => {
+    let cancelled = false
+    getRecipe(id)
+      .then(async (r) => {
+        if (cancelled) return
+        setRecipe(r)
+        setImage(null)
+        setResult({ id, status: 'ready' })
+        const url = await imageUrl(r.image_path)
+        if (!cancelled) setImage(url)
+      })
+      .catch((e: unknown) => {
+        if (!cancelled) setResult({ id, status: e instanceof RecipeNotFoundError ? 'missing' : 'error' })
+      })
+    return () => {
+      cancelled = true
+    }
+  }, [id])
+
+  if (state === 'loading') return <p className="py-12 text-center text-stone-500">טוען…</p>
+  if (state !== 'ready' || !recipe)
+    return (
+      <div className="py-12 text-center">
+        <p className="text-stone-600">
+          {state === 'missing' ? 'המתכון לא נמצא. אולי הוא נמחק.' : 'לא הצלחנו לטעון את המתכון. בדוק את החיבור ונסה שוב.'}
+        </p>
+        <Link to="/" className={`${btnSecondary} mt-4`}>
+          לכל המתכונים
+        </Link>
+      </div>
+    )
+
+  const r = recipe
+  const host = sourceHost(r.source_url)
+
+  async function toggleFavorite() {
+    const v = !r.is_favorite
+    setRecipe({ ...r, is_favorite: v })
+    try {
+      await setFavorite(r.id, v)
+    } catch {
+      setRecipe({ ...r, is_favorite: !v })
+      show('השמירה נכשלה. נסה שוב.', { error: true })
+    }
+  }
+
+  async function addToShopping() {
+    const items = checked.size > 0 ? r.ingredients.filter((_, i) => checked.has(i)) : r.ingredients
+    // shopping_items.text is max 300 characters.
+    const texts = items.map((i) => ingredientText(i).slice(0, 300))
+    if (texts.length === 0) return
+    setBusy(true)
+    try {
+      await addItems(texts, r.id)
+      show(texts.length === 1 ? 'פריט אחד נוסף לרשימת הקניות' : `${texts.length} פריטים נוספו לרשימת הקניות`)
+      setChecked(new Set())
+    } catch {
+      show('ההוספה לרשימת הקניות נכשלה', { error: true })
+    } finally {
+      setBusy(false)
+    }
+  }
+
+  async function remove() {
+    if (!window.confirm(`למחוק את "${r.title}"? אי אפשר לבטל את זה.`)) return
+    setBusy(true)
+    try {
+      await deleteRecipe(r)
+      navigate('/', { replace: true })
+    } catch {
+      setBusy(false)
+      show('המחיקה נכשלה. נסה שוב.', { error: true })
+    }
+  }
+
+  const toggle = (i: number) =>
+    setChecked((s) => {
+      const next = new Set(s)
+      if (next.has(i)) next.delete(i)
+      else next.add(i)
+      return next
+    })
+
+  return (
+    <article className="-mx-4 -mt-4">
+      <div className="relative">
+        <RecipeImage src={image} alt={r.title} eager className={r.image_path ? 'aspect-[4/3] max-h-[60vh] w-full' : 'h-32 w-full'} />
+        <button
+          type="button"
+          onClick={() => (history.length > 1 ? navigate(-1) : navigate('/'))}
+          aria-label="חזרה"
+          className="absolute start-3 top-3 inline-flex size-11 items-center justify-center rounded-full bg-white/90 text-xl shadow"
+        >
+          <span aria-hidden>→</span>
+        </button>
+        <FavoriteButton value={r.is_favorite} onToggle={toggleFavorite} className="absolute end-3 top-3 bg-white/90 shadow" />
+      </div>
+
+      <div className="space-y-5 px-4 pt-4">
+        <header>
+          <div className="mb-2 flex flex-wrap items-center gap-2">
+            <SourceBadge type={r.source_type} />
+            {r.category && <span className="rounded-full bg-brand-100 px-2 py-0.5 text-xs text-brand-900">{r.category}</span>}
+            {r.tags.map((t) => (
+              <span key={t} className="text-xs text-stone-500">
+                #{t}
+              </span>
+            ))}
+          </div>
+          <h1 className="text-2xl leading-tight font-bold">{r.title}</h1>
+          <Meta recipe={r} />
+          {r.description && <p className="mt-3 whitespace-pre-line text-stone-700">{r.description}</p>}
+        </header>
+
+        {r.source_url && (
+          <div>
+            <a href={r.source_url} target="_blank" rel="noopener noreferrer" className={`${btnSecondary} w-full`}>
+              {r.source_type === 'tiktok' || r.source_type === 'instagram' ? '▶️' : '🔗'} {sourceButtonLabel(r.source_type)}
+            </a>
+            <p className="mt-1 text-center text-xs text-stone-500">
+              קרדיט: המתכון במקור מ־{host ?? 'קישור חיצוני'}. כל הזכויות שמורות ליוצר/ת.
+            </p>
+          </div>
+        )}
+        {r.shared_from && !r.source_url && <p className="text-xs text-stone-500">נשמר ממתכון ששיתפו איתך.</p>}
+
+        {r.ingredients.length > 0 && (
+          <section className={card}>
+            <h2 className="mb-2 text-lg font-semibold">מרכיבים</h2>
+            <ul className="divide-y divide-stone-100">
+              {r.ingredients.map((ing, i) => (
+                <li key={i}>
+                  <label className="flex min-h-11 cursor-pointer items-center gap-3 py-1">
+                    <input
+                      type="checkbox"
+                      checked={checked.has(i)}
+                      onChange={() => toggle(i)}
+                      className="size-5 shrink-0 accent-brand-700"
+                    />
+                    <span className="flex-1">{ing.name}</span>
+                    {ing.amount && <span className="text-stone-500">{ing.amount}</span>}
+                  </label>
+                </li>
+              ))}
+            </ul>
+            <button type="button" onClick={addToShopping} disabled={busy} className={`${btnSecondary} mt-3 w-full`}>
+              🛒 הוסף לרשימת הקניות {checked.size > 0 ? `(${checked.size} נבחרו)` : '(הכל)'}
+            </button>
+          </section>
+        )}
+
+        {r.steps.length > 0 && (
+          <section className={card}>
+            <h2 className="mb-3 text-lg font-semibold">אופן ההכנה</h2>
+            <ol className="space-y-4">
+              {r.steps.map((s, i) => (
+                <li key={i} className="flex gap-3">
+                  <span className="flex size-7 shrink-0 items-center justify-center rounded-full bg-brand-100 text-sm font-bold text-brand-900">
+                    {i + 1}
+                  </span>
+                  <p className="flex-1 pt-0.5 whitespace-pre-line">{s}</p>
+                </li>
+              ))}
+            </ol>
+          </section>
+        )}
+
+        {(r.steps.length > 0 || r.ingredients.length > 0) && (
+          <Link to={`/cook/${r.id}`} className={`${btnPrimary} min-h-14 w-full text-lg`}>
+            👩‍🍳 מצב בישול
+          </Link>
+        )}
+
+        <Notes recipe={r} onSaved={setRecipe} onError={() => show('שמירת ההערות נכשלה', { error: true })} />
+
+        <div className="flex flex-wrap items-center gap-2 pb-4">
+          <ShareButton recipeId={r.id} />
+          <Link to={`/recipe/${r.id}/edit`} className={btnSecondary}>
+            ✏️ עריכה
+          </Link>
+          <button type="button" onClick={remove} disabled={busy} className={`${btnDanger} ms-auto`}>
+            🗑️ מחיקה
+          </button>
+        </div>
+      </div>
+      {toast}
+    </article>
+  )
+}
+
+function Meta({ recipe: r }: { recipe: Recipe }) {
+  const items = [
+    r.servings != null && `🍽️ ${r.servings} מנות`,
+    r.prep_minutes != null && `🔪 הכנה ${r.prep_minutes} דק׳`,
+    r.cook_minutes != null && `🔥 בישול ${r.cook_minutes} דק׳`,
+  ].filter(Boolean) as string[]
+  if (items.length === 0) return null
+  return (
+    <ul className="mt-2 flex flex-wrap gap-x-4 gap-y-1 text-sm text-stone-600">
+      {items.map((t) => (
+        <li key={t}>{t}</li>
+      ))}
+    </ul>
+  )
+}
+
+/** Personal notes, editable right here without opening the full edit form. */
+function Notes({ recipe, onSaved, onError }: { recipe: Recipe; onSaved: (r: Recipe) => void; onError: () => void }) {
+  const [editing, setEditing] = useState(false)
+  const [text, setText] = useState(recipe.notes ?? '')
+  const [saving, setSaving] = useState(false)
+
+  async function save() {
+    setSaving(true)
+    try {
+      const notes = text.trim() || null
+      onSaved(await updateRecipe(recipe.id, { notes }))
+      setEditing(false)
+    } catch {
+      onError()
+    } finally {
+      setSaving(false)
+    }
+  }
+
+  return (
+    <section className={card}>
+      <div className="flex items-center justify-between">
+        <h2 className="text-lg font-semibold">הערות שלי</h2>
+        {!editing && (
+          <button
+            type="button"
+            className="min-h-11 px-2 text-sm text-brand-700"
+            onClick={() => {
+              setText(recipe.notes ?? '')
+              setEditing(true)
+            }}
+          >
+            {recipe.notes ? 'עריכה' : 'הוספה'}
+          </button>
+        )}
+      </div>
+      {editing ? (
+        <div className="mt-2 space-y-2">
+          <textarea
+            value={text}
+            onChange={(e) => setText(e.target.value)}
+            maxLength={LIMITS.notes}
+            rows={4}
+            autoFocus
+            className={input}
+            placeholder="למשל: פחות סוכר, לאפות 5 דקות יותר…"
+          />
+          <div className="flex gap-2">
+            <button type="button" onClick={save} disabled={saving} className={btnPrimary}>
+              שמירה
+            </button>
+            <button type="button" onClick={() => setEditing(false)} className={btnSecondary}>
+              ביטול
+            </button>
+          </div>
+        </div>
+      ) : recipe.notes ? (
+        <p className="mt-2 whitespace-pre-line text-stone-700">{recipe.notes}</p>
+      ) : (
+        <p className="mt-1 text-sm text-stone-500">אין הערות עדיין.</p>
+      )}
+    </section>
+  )
 }
