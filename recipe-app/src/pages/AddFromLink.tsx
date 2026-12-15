@@ -12,8 +12,9 @@ import {
 } from '../lib/api/import'
 import type { NewRecipeRouteState, RecipeDraft } from '../lib/types'
 
-// #/add, and #/add?url=… (Android share_target lands here).
-// A link is imported by the import-recipe function; pasted text (a caption) is parsed on the phone.
+// #/add: the one "new recipe" screen (bottom-bar "הוספה" and the "＋ חדש" button on Home).
+// Three ways in: a link (imported by the import-recipe function), pasted text (parsed on the phone),
+// or writing it by hand (#/new). #/add?url=… is where Android's share_target lands.
 
 export default function AddFromLink() {
   const navigate = useNavigate()
@@ -177,17 +178,16 @@ export default function AddFromLink() {
   return (
     <div className="flex flex-col gap-6">
       <header>
-        <h1 className="text-2xl font-bold">הוספת מתכון</h1>
-        <p className="mt-1 text-stone-600">
-          קישור מטיקטוק, מאינסטגרם או מכל אתר מתכונים, או טקסט של מתכון. נסדר את המצרכים והשלבים ותוכלו לערוך לפני השמירה.
-        </p>
+        <h1 className="text-2xl font-bold">מתכון חדש</h1>
+        <p className="mt-1 text-stone-600">נמלא את המצרכים והשלבים בשבילכם, ותוכלו לערוך לפני השמירה.</p>
       </header>
 
       {!textMode && (
-        <form onSubmit={onSubmit} noValidate className="flex flex-col gap-3">
-          <label htmlFor="recipe-url" className="sr-only">
-            קישור למתכון
+        <form onSubmit={onSubmit} noValidate className="flex flex-col gap-3 rounded-2xl bg-white p-4 shadow-sm ring-1 ring-stone-200">
+          <label htmlFor="recipe-url" className="text-lg font-semibold">
+            🔗 מקישור
           </label>
+          <p className="-mt-2 text-sm text-stone-500">סרטון מטיקטוק או מאינסטגרם, או כל אתר מתכונים.</p>
           <input
             id="recipe-url"
             type="url"
@@ -224,16 +224,6 @@ export default function AddFromLink() {
               ייבא מתכון
             </button>
           </div>
-          {!noRecipe && (
-            <button
-              type="button"
-              onClick={openTextMode}
-              disabled={loading}
-              className="min-h-11 self-center px-4 font-semibold text-brand-700 underline disabled:opacity-60"
-            >
-              📝 יש לי את טקסט המתכון
-            </button>
-          )}
         </form>
       )}
 
@@ -345,12 +335,37 @@ export default function AddFromLink() {
         </form>
       )}
 
-      <div className="flex flex-col items-center gap-1 border-t border-stone-200 pt-5 text-center">
-        <p className="text-sm text-stone-500">אין קישור? או שהייבוא לא הצליח?</p>
-        <Link to="/new" state={manualState()} className="min-h-11 content-center px-4 font-semibold text-brand-700 underline">
-          הוסף ידנית
-        </Link>
-      </div>
+      {!textMode && !noRecipe && !loading && (
+        <div className="flex flex-col gap-3">
+          <div className="flex items-center gap-3 text-sm text-stone-500" aria-hidden>
+            <span className="h-px flex-1 bg-stone-200" />
+            או
+            <span className="h-px flex-1 bg-stone-200" />
+          </div>
+          <button type="button" onClick={openTextMode} className={choice}>
+            <span className="text-2xl" aria-hidden>
+              📝
+            </span>
+            <span className="flex flex-col items-start">
+              <span className="font-semibold">הדבקת טקסט מתכון</span>
+              <span className="text-sm text-stone-500">כיתוב של סרטון, הודעה מוואטסאפ…</span>
+            </span>
+          </button>
+          <Link to="/new" state={manualState()} className={choice}>
+            <span className="text-2xl" aria-hidden>
+              ✍️
+            </span>
+            <span className="flex flex-col items-start">
+              <span className="font-semibold">כתיבה ידנית</span>
+              <span className="text-sm text-stone-500">מתכון משלכם, שדה אחרי שדה</span>
+            </span>
+          </Link>
+        </div>
+      )}
     </div>
   )
 }
+
+/** A big tap target for one way of adding a recipe. */
+const choice =
+  'flex min-h-16 w-full items-center gap-4 rounded-2xl bg-white px-4 py-3 text-start shadow-sm ring-1 ring-stone-200 active:bg-stone-100'

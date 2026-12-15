@@ -74,7 +74,7 @@ export default function Home() {
     <div>
       <header className="mb-4 flex items-center justify-between gap-3">
         <h1 className="text-2xl font-bold">המתכונים שלי</h1>
-        <Link to="/new" className={btnPrimary} aria-label="מתכון חדש">
+        <Link to="/add" className={btnPrimary} aria-label="מתכון חדש">
           <span aria-hidden>＋</span> חדש
         </Link>
       </header>
@@ -190,10 +190,7 @@ function EmptyState() {
       </p>
       <div className="mt-6 flex w-full max-w-xs flex-col gap-3">
         <Link to="/add" className={btnPrimary}>
-          🔗 מקישור
-        </Link>
-        <Link to="/new" className={btnSecondary}>
-          ✍️ מתכון משלי
+          ＋ מתכון חדש
         </Link>
       </div>
     </div>
