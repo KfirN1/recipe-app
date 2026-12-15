@@ -26,4 +26,5 @@ A PWA for saving recipes (own recipes, TikTok/Instagram videos, recipe websites)
 - **Track A, import and share:** `supabase/functions/import-recipe/*`, `supabase/functions/share/*`, `src/lib/api/import.ts`, `src/lib/api/share.ts`, `src/components/ShareButton.tsx`, `src/pages/AddFromLink.tsx`, `src/pages/SharedRecipe.tsx`.
 - **Track B, recipes:** `src/lib/api/recipes.ts`, `src/lib/image.ts`, `src/pages/{Home,RecipeView,RecipeEdit,Settings,Privacy}.tsx`, plus new components under `src/components/recipe/`.
 - **Track C, cooking and shopping:** `src/lib/api/shopping.ts`, `src/pages/{CookMode,Shopping,InstallHelp}.tsx`, plus new components under `src/components/cook/` and `src/components/shopping/`.
+- **Added during the merge:** `src/lib/api/account.ts` (backup, export, delete-all) belongs to B. `src/lib/install/*` belongs to C. `installPrompt` is imported in `main.tsx`, because the pages are lazy-loaded.
 - **Outside your track:** don't edit files owned by another track. If you need a change in shared code, note it in your final report instead.

@@ -1,27 +1,33 @@
+import { lazy, Suspense } from 'react'
 import { HashRouter, Navigate, Route, Routes } from 'react-router-dom'
 import { AuthProvider, useAuth } from './lib/auth'
 import Layout from './components/Layout'
 import Home from './pages/Home'
-import RecipeView from './pages/RecipeView'
-import RecipeEdit from './pages/RecipeEdit'
-import AddFromLink from './pages/AddFromLink'
-import CookMode from './pages/CookMode'
-import Shopping from './pages/Shopping'
-import Settings from './pages/Settings'
-import Privacy from './pages/Privacy'
-import InstallHelp from './pages/InstallHelp'
-import SharedRecipe from './pages/SharedRecipe'
+
+// Home loads with the app; every other page is its own chunk (the service worker precaches them all).
+const RecipeView = lazy(() => import('./pages/RecipeView'))
+const RecipeEdit = lazy(() => import('./pages/RecipeEdit'))
+const AddFromLink = lazy(() => import('./pages/AddFromLink'))
+const CookMode = lazy(() => import('./pages/CookMode'))
+const Shopping = lazy(() => import('./pages/Shopping'))
+const Settings = lazy(() => import('./pages/Settings'))
+const Privacy = lazy(() => import('./pages/Privacy'))
+const InstallHelp = lazy(() => import('./pages/InstallHelp'))
+const SharedRecipe = lazy(() => import('./pages/SharedRecipe'))
+
+const loading = <p className="p-8 text-center text-stone-500">טוען…</p>
 
 // All routes live here (set in the scaffold) so parallel tracks never edit this file.
 // Owner of each page: A = import & share, B = recipes & settings, C = cooking & shopping & install.
 
 function Gate() {
-  const { loading, error, session } = useAuth()
-  if (loading) return <p className="p-8 text-center text-stone-500">טוען…</p>
+  const { loading: authLoading, error, session } = useAuth()
+  if (authLoading) return loading
   if (error || !session)
     return <p className="p-8 text-center text-red-700">לא הצלחנו להתחבר לשרת. בדוק את החיבור לאינטרנט ונסה שוב.</p>
 
   return (
+    <Suspense fallback={loading}>
     <Routes>
       <Route path="/cook/:id" element={<CookMode />} /> {/* C, full screen, no nav */}
       <Route element={<Layout />}>
@@ -38,6 +44,7 @@ function Gate() {
         <Route path="*" element={<Navigate to="/" replace />} />
       </Route>
     </Routes>
+    </Suspense>
   )
 }
 
