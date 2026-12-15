@@ -26,7 +26,9 @@ export default function Shopping() {
   const online = useOnline()
   const [items, setItems] = useState<ShoppingItemWithRecipe[] | null>(null)
   const [ctx, setCtx] = useState<ShoppingListContext | null>(null)
-  const [sharing, setSharing] = useState(false)
+  // The share sheet: one "שיתוף" button, then invite (owner) or plain text.
+  const [shareOpen, setShareOpen] = useState(false)
+  const [inviteToken, setInviteToken] = useState<string | null>(null)
   const [loadError, setLoadError] = useState(false)
   const [draft, setDraft] = useState('')
   const [adding, setAdding] = useState(false)
@@ -158,28 +160,40 @@ export default function Shopping() {
     }
   }
 
+  /**
+   * Opens the share sheet. The owner's invite link is prepared now, so the button inside can
+   * call navigator.share straight from the tap (iPhone refuses it after a network wait).
+   */
+  function openShare() {
+    setShareOpen(true)
+    if (!ctx || ctx.isMember || inviteToken) return
+    createListShare()
+      .then((s) => setInviteToken(s.token))
+      .catch(() => {
+        setShareOpen(false)
+        failed()
+      })
+  }
+
   /** Owner: send a link that lets someone join this list or copy it. */
-  async function shareLive() {
-    if (sharing) return
-    setSharing(true)
-    try {
-      const { token } = await createListShare()
-      const url = listShareLink(token)
-      const text = 'הצטרפו לרשימת הקניות שלי באפליקציית המתכונים:'
-      if (navigator.share) {
-        try {
-          await navigator.share({ title: 'רשימת קניות משותפת', text, url })
-          return
-        } catch (err) {
-          if ((err as Error).name === 'AbortError') return
-        }
+  async function invite() {
+    if (!inviteToken) return
+    setShareOpen(false)
+    const url = listShareLink(inviteToken)
+    const text = 'הצטרפו לרשימת הקניות שלי באפליקציית המתכונים:'
+    if (navigator.share) {
+      try {
+        await navigator.share({ title: 'רשימת קניות משותפת', text, url })
+        return
+      } catch (err) {
+        if ((err as Error).name === 'AbortError') return
       }
+    }
+    try {
       await navigator.clipboard.writeText(`${text} ${url}`)
       say('הקישור הועתק. שלחו אותו בוואטסאפ')
     } catch {
-      failed()
-    } finally {
-      setSharing(false)
+      say('לא הצלחנו לשתף או להעתיק')
     }
   }
 
@@ -187,6 +201,7 @@ export default function Shopping() {
     if (!window.confirm('להפסיק לשתף? הקישור יפסיק לעבוד, ומי שהצטרף יחזור לרשימה שלו.')) return
     try {
       await stopSharingList()
+      setInviteToken(null)
       say('השיתוף הופסק')
       reload()
     } catch {
@@ -208,6 +223,7 @@ export default function Shopping() {
   async function share() {
     const text = buildShareText(items ?? [])
     if (!text) return
+    setShareOpen(false)
     if (navigator.share) {
       try {
         await navigator.share({ title: 'רשימת קניות', text })
@@ -228,11 +244,20 @@ export default function Shopping() {
     <div className="flex flex-col gap-4">
       <header className="flex items-center justify-between gap-2">
         <h1 className="text-2xl font-bold">רשימת קניות</h1>
-        {!online && (
-          <span className="rounded-full bg-stone-200 px-3 py-1 text-sm font-medium text-stone-700" role="status">
-            📴 אופליין
-          </span>
-        )}
+        <div className="flex items-center gap-2">
+          {!online && (
+            <span className="rounded-full bg-stone-200 px-3 py-1 text-sm font-medium text-stone-700" role="status">
+              📴 אופליין
+            </span>
+          )}
+          <button
+            onClick={openShare}
+            disabled={!ctx || !online}
+            className="min-h-11 rounded-full border border-brand-700 bg-white px-4 font-semibold text-brand-700 disabled:opacity-40"
+          >
+            📤 שיתוף
+          </button>
+        </div>
       </header>
 
       {ctx?.isMember && (
@@ -254,35 +279,13 @@ export default function Shopping() {
             👥 {ctx.memberCount === 1 ? 'עוד אדם אחד מחובר לרשימה' : `עוד ${ctx.memberCount} אנשים מחוברים לרשימה`}
           </p>
           <p className="text-sm">כל שינוי מופיע מיד אצל כולם.</p>
-          <div className="flex flex-wrap gap-2">
-            <button
-              onClick={shareLive}
-              disabled={sharing}
-              className="min-h-11 rounded-xl border border-brand-700 bg-white px-4 font-semibold text-brand-700 disabled:opacity-40"
-            >
-              שליחת הקישור שוב
-            </button>
-            <button onClick={stopSharing} className="min-h-11 rounded-xl px-4 font-semibold text-stone-700 underline">
-              הפסקת שיתוף
-            </button>
-          </div>
+          <button
+            onClick={stopSharing}
+            className="min-h-11 self-start rounded-xl border border-brand-700 bg-white px-4 font-semibold text-brand-700"
+          >
+            הפסקת שיתוף
+          </button>
         </div>
-      )}
-
-      {ctx && !ctx.isMember && ctx.memberCount === 0 && (
-        <button
-          onClick={shareLive}
-          disabled={sharing}
-          className="flex min-h-12 items-center gap-3 rounded-2xl border border-brand-700 bg-white px-4 py-2 text-start text-brand-900 disabled:opacity-40"
-        >
-          <span className="text-2xl" aria-hidden>
-            👥
-          </span>
-          <span className="flex flex-col">
-            <span className="font-semibold">{sharing ? 'מכינים קישור…' : 'שיתוף הרשימה'}</span>
-            <span className="text-sm text-stone-600">מי שמקבל יכול להצטרף ולערוך איתכם, או לשמור עותק לעצמו</span>
-          </span>
-        </button>
       )}
 
       <form onSubmit={add} className="flex gap-2">
@@ -336,26 +339,18 @@ export default function Shopping() {
 
       {items !== null && items.length > 0 && (
         <>
-          <div className="flex flex-wrap gap-2">
-            <button
-              onClick={share}
-              disabled={leftCount === 0}
-              className="min-h-11 flex-1 rounded-xl border border-brand-700 bg-white px-4 font-semibold text-brand-700 disabled:opacity-40"
-            >
-              📤 שליחה כטקסט
-            </button>
+          <div className="flex items-center justify-between gap-2">
+            <p className="text-sm text-stone-500" aria-live="polite">
+              {leftCount === 0 ? 'הכול נקנה! 🎉' : `נשארו ${leftCount} פריטים`}
+            </p>
             <button
               onClick={removeChecked}
               disabled={checkedCount === 0}
-              className="min-h-11 flex-1 rounded-xl border border-stone-300 bg-white px-4 font-semibold text-stone-700 disabled:opacity-40"
+              className="min-h-11 rounded-xl border border-stone-300 bg-white px-4 font-semibold text-stone-700 disabled:opacity-40"
             >
               🧹 נקה מסומנים{checkedCount > 0 ? ` (${checkedCount})` : ''}
             </button>
           </div>
-
-          <p className="text-sm text-stone-500" aria-live="polite">
-            {leftCount === 0 ? 'הכול נקנה! 🎉' : `נשארו ${leftCount} פריטים`}
-          </p>
 
           {groups.map((g) => (
             <section key={g.key} aria-label={g.title}>
@@ -376,6 +371,52 @@ export default function Shopping() {
             </section>
           ))}
         </>
+      )}
+
+      {shareOpen && (
+        <div className="fixed inset-0 z-30 flex items-end bg-black/40" onClick={() => setShareOpen(false)}>
+          <div
+            role="dialog"
+            aria-modal="true"
+            aria-labelledby="share-title"
+            onClick={(e) => e.stopPropagation()}
+            className="mx-auto flex w-full max-w-md flex-col gap-3 rounded-t-3xl bg-white p-4"
+            style={{ paddingBottom: 'calc(1rem + env(safe-area-inset-bottom))' }}
+          >
+            <h2 id="share-title" className="text-lg font-bold">
+              שיתוף הרשימה
+            </h2>
+            {ctx?.isMember ? (
+              <p className="rounded-xl bg-stone-100 px-4 py-3 text-sm text-stone-600">
+                רק מי שיצר את הרשימה המשותפת יכול להזמין אליה אנשים נוספים.
+              </p>
+            ) : (
+              <button
+                onClick={invite}
+                disabled={!inviteToken}
+                className="flex min-h-16 flex-col items-start gap-1 rounded-2xl bg-brand-700 px-5 py-3 text-start text-white disabled:opacity-60"
+              >
+                <span className="text-lg font-semibold">{inviteToken ? '👥 הזמנה לרשימה משותפת' : 'מכינים קישור…'}</span>
+                <span className="text-sm text-white/90">
+                  שולחים קישור. מי שמקבל יכול להצטרף ולערוך איתכם בזמן אמת, או לשמור עותק לעצמו.
+                </span>
+              </button>
+            )}
+            <button
+              onClick={share}
+              disabled={leftCount === 0}
+              className="flex min-h-16 flex-col items-start gap-1 rounded-2xl border border-brand-700 bg-white px-5 py-3 text-start text-brand-900 disabled:opacity-50"
+            >
+              <span className="text-lg font-semibold">📝 שליחה כטקסט</span>
+              <span className="text-sm text-stone-600">
+                {leftCount === 0 ? 'אין פריטים פתוחים לשליחה.' : 'רק רשימת הפריטים, כהודעה רגילה. מתאים למי שאין לו את האפליקציה.'}
+              </span>
+            </button>
+            <button onClick={() => setShareOpen(false)} className="min-h-11 rounded-xl font-semibold text-stone-600">
+              ביטול
+            </button>
+          </div>
+        </div>
       )}
 
       {toast && (
