@@ -1,5 +1,5 @@
 // Track B owns this page.
-import { useRef, useState, type FormEvent, type ReactNode } from 'react'
+import { useEffect, useRef, useState, type FormEvent, type ReactNode } from 'react'
 import { Link } from 'react-router-dom'
 import { useAuth } from '../lib/auth'
 import {
@@ -12,6 +12,7 @@ import {
   startRestore,
 } from '../lib/api/account'
 import { backupFileName } from '../components/recipe/backup'
+import { cachedName, getMyName, MAX_NAME, setMyName } from '../lib/api/profile'
 import { useToast } from '../components/recipe/Toast'
 import { btnDanger, btnPrimary, btnSecondary, card, input, label } from '../components/recipe/ui'
 
@@ -28,12 +29,18 @@ export default function Settings() {
   return (
     <div className="space-y-5">
       <h1 className="text-2xl font-bold">הגדרות</h1>
+      <NameSection show={show} />
       <BackupSection show={show} />
       <RestoreSection />
       <ExportSection show={show} />
       <section className={card}>
         <h2 className="mb-1 text-lg font-semibold">עוד</h2>
         <ul className="divide-y divide-stone-100">
+          <li>
+            <Link to="/welcome" className="flex min-h-11 items-center justify-between py-2">
+              📖 איך זה עובד? (ההסבר מההתחלה) <span aria-hidden>‹</span>
+            </Link>
+          </li>
           <li>
             <Link to="/install" className="flex min-h-11 items-center justify-between py-2">
               📲 התקנה למסך הבית <span aria-hidden>‹</span>
@@ -53,6 +60,66 @@ export default function Settings() {
 }
 
 type Show = (text: string, opts?: { error?: boolean }) => void
+
+/** My first name: who added what on a shared list, and credit on recipes I share. */
+function NameSection({ show }: { show: Show }) {
+  const [saved, setSaved] = useState(cachedName)
+  const [name, setName] = useState(cachedName)
+  const [saving, setSaving] = useState(false)
+
+  useEffect(() => {
+    let cancelled = false
+    getMyName()
+      .then((n) => {
+        if (cancelled) return
+        setSaved(n)
+        setName(n)
+      })
+      .catch(() => {})
+    return () => {
+      cancelled = true
+    }
+  }, [])
+
+  async function save(e: FormEvent) {
+    e.preventDefault()
+    setSaving(true)
+    try {
+      const n = await setMyName(name)
+      setSaved(n)
+      setName(n)
+      show(n ? 'השם נשמר' : 'השם הוסר')
+    } catch {
+      show('השמירה נכשלה. נסו שוב.', { error: true })
+    } finally {
+      setSaving(false)
+    }
+  }
+
+  return (
+    <Section title="השם שלי">
+      <p className="text-sm text-stone-600">
+        מופיע רק למי שאתם משתפים איתו: מי הוסיף מה לרשימת הקניות המשותפת, וקרדיט על מתכונים ששלחתם.
+      </p>
+      <form onSubmit={save} className="flex gap-2">
+        <label htmlFor="my-name" className="sr-only">
+          השם שלי
+        </label>
+        <input
+          id="my-name"
+          value={name}
+          onChange={(e) => setName(e.target.value)}
+          maxLength={MAX_NAME}
+          placeholder="למשל: כפיר"
+          className={`${input} min-w-0 flex-1`}
+        />
+        <button type="submit" disabled={saving || name.trim() === saved} className={btnPrimary}>
+          שמירה
+        </button>
+      </form>
+    </Section>
+  )
+}
 
 function Section({ title, children }: { title: string; children: ReactNode }) {
   return (

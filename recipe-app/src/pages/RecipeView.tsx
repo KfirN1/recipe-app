@@ -3,6 +3,7 @@ import { useEffect, useState } from 'react'
 import { Link, useNavigate, useParams } from 'react-router-dom'
 import { deleteRecipe, getRecipe, imageUrl, RecipeNotFoundError, setFavorite, updateRecipe } from '../lib/api/recipes'
 import { addItems, ingredientText, isSectionRow } from '../lib/api/shopping'
+import { scaleIngredient } from '../lib/ingredients'
 import type { Recipe } from '../lib/types'
 import ShareButton from '../components/ShareButton'
 import FavoriteButton from '../components/recipe/FavoriteButton'
@@ -23,6 +24,8 @@ export default function RecipeView() {
   const state = result?.id === id ? result.status : 'loading'
   const [checked, setChecked] = useState<Set<number>>(new Set())
   const [busy, setBusy] = useState(false)
+  // How many servings to cook (null = as written). Recipes without servings use a multiplier.
+  const [scaleBy, setScaleBy] = useState<{ id: string; value: number } | null>(null)
   const { toast, show } = useToast()
 
   useEffect(() => {
@@ -59,6 +62,12 @@ export default function RecipeView() {
 
   const r = recipe
   const host = sourceHost(r.source_url)
+  const scaleValue = scaleBy?.id === r.id ? scaleBy.value : null
+  // servings: the number of servings shown; factor: how much to multiply amounts by
+  const servings = r.servings ? (scaleValue ?? r.servings) : null
+  const factor = r.servings ? servings! / r.servings : (scaleValue ?? 1)
+  const shown = r.ingredients.map((ing) => (isSectionRow(ing) ? ing : scaleIngredient(ing, factor)))
+  const setScale = (value: number) => setScaleBy({ id: r.id, value })
 
   async function toggleFavorite() {
     const v = !r.is_favorite
@@ -76,7 +85,7 @@ export default function RecipeView() {
   const allChecked = buyable.length > 0 && buyable.every((i) => checked.has(i))
 
   async function addToShopping(onlySelected: boolean) {
-    const items = r.ingredients.filter((ing, i) => !isSectionRow(ing) && (!onlySelected || checked.has(i)))
+    const items = shown.filter((ing, i) => !isSectionRow(ing) && (!onlySelected || checked.has(i)))
     // shopping_items.text is max 300 characters.
     const texts = items.map((i) => ingredientText(i).slice(0, 300))
     if (texts.length === 0) return
@@ -153,7 +162,11 @@ export default function RecipeView() {
             </p>
           </div>
         )}
-        {r.shared_from && !r.source_url && <p className="text-xs text-stone-500">נשמר ממתכון ששיתפו איתך.</p>}
+        {r.shared_from && (
+          <p className="rounded-xl bg-brand-100/60 px-3 py-2 text-sm text-brand-900">
+            🤝 {r.shared_by_name ? <>שותף איתך על ידי <bdi className="font-semibold">{r.shared_by_name}</bdi></> : 'נשמר ממתכון ששיתפו איתך'}
+          </p>
+        )}
 
         {r.ingredients.length > 0 && (
           <section className={card}>
@@ -169,9 +182,10 @@ export default function RecipeView() {
                 </button>
               )}
             </div>
+            <ServingsControl servings={servings} factor={factor} onChange={setScale} />
             <p className="mb-1 text-sm text-stone-500">סמנו מה חסר לכם בבית ונוסיף לרשימת הקניות.</p>
             <ul className="divide-y divide-stone-100">
-              {r.ingredients.map((ing, i) =>
+              {shown.map((ing, i) =>
                 isSectionRow(ing) ? (
                   <li key={i} className="pt-3 pb-1 font-semibold text-stone-700">
                     {ing.name}
@@ -185,8 +199,10 @@ export default function RecipeView() {
                       onChange={() => toggle(i)}
                       className="size-5 shrink-0 accent-brand-700"
                     />
-                    <span className="flex-1">{ing.name}</span>
-                    {ing.amount && <span className="text-stone-500">{ing.amount}</span>}
+                    <span className="min-w-0 flex-1 leading-snug break-words">
+                      {ing.amount && <span className="font-semibold text-brand-900">{ing.amount} </span>}
+                      {ing.name}
+                    </span>
                   </label>
                 </li>
                 ),
@@ -225,7 +241,7 @@ export default function RecipeView() {
         )}
 
         {(r.steps.length > 0 || r.ingredients.length > 0) && (
-          <Link to={`/cook/${r.id}`} className={`${btnPrimary} min-h-14 w-full text-lg`}>
+          <Link to={factor !== 1 ? `/cook/${r.id}?x=${factor}` : `/cook/${r.id}`} className={`${btnPrimary} min-h-14 w-full text-lg`}>
             👩‍🍳 מצב בישול
           </Link>
         )}
@@ -233,7 +249,7 @@ export default function RecipeView() {
         <Notes recipe={r} onSaved={setRecipe} onError={() => show('שמירת ההערות נכשלה', { error: true })} />
 
         <div className="flex flex-wrap items-center gap-2 pb-4">
-          <ShareButton recipeId={r.id} />
+          <ShareButton recipe={r} />
           <Link to={`/recipe/${r.id}/edit`} className={btnSecondary}>
             ✏️ עריכה
           </Link>
@@ -244,6 +260,38 @@ export default function RecipeView() {
       </div>
       {toast}
     </article>
+  )
+}
+
+const MULTIPLIERS = [0.5, 1, 1.5, 2, 3, 4]
+
+/** "מנות: − 4 +" (or "כמות: − ×1 +" when the recipe has no servings); amounts follow. */
+function ServingsControl({ servings, factor, onChange }: { servings: number | null; factor: number; onChange: (v: number) => void }) {
+  const step = (dir: 1 | -1) => {
+    if (servings !== null) return onChange(Math.min(100, Math.max(1, servings + dir)))
+    const i = MULTIPLIERS.indexOf(factor)
+    const next = MULTIPLIERS[Math.min(MULTIPLIERS.length - 1, Math.max(0, (i < 0 ? 1 : i) + dir))]
+    onChange(next)
+  }
+  const label = servings !== null ? `${servings} מנות` : factor === 1 ? 'כמות רגילה' : `פי ${String(factor).replace('0.5', '½').replace('1.5', '1½')}`
+  const atMin = servings !== null ? servings <= 1 : factor <= MULTIPLIERS[0]
+  const atMax = servings !== null ? servings >= 100 : factor >= MULTIPLIERS[MULTIPLIERS.length - 1]
+  const btn = 'flex size-11 items-center justify-center rounded-full border border-stone-300 bg-white text-2xl leading-none text-brand-700 disabled:opacity-30'
+  return (
+    <div className="mb-2 flex items-center justify-between gap-2 rounded-xl bg-brand-50 px-3 py-1">
+      <span className="text-sm text-stone-600">{servings !== null ? 'כמה מנות?' : 'להגדיל או להקטין?'}</span>
+      <div className="flex items-center gap-2" role="group" aria-label="שינוי כמות">
+        <button type="button" onClick={() => step(-1)} disabled={atMin} className={btn} aria-label="פחות">
+          −
+        </button>
+        <span className="min-w-20 text-center font-semibold tabular-nums" aria-live="polite">
+          {label}
+        </span>
+        <button type="button" onClick={() => step(1)} disabled={atMax} className={btn} aria-label="יותר">
+          +
+        </button>
+      </div>
+    </div>
   )
 }
 

@@ -7,16 +7,10 @@ import {
   ListShareNotFoundError,
 } from '../lib/api/shopping'
 import type { SharedShoppingList as SharedList, ShoppingRouteState } from '../lib/types'
+import OpenInAppNotice from '../components/OpenInAppNotice'
 
 // #/l/:token: someone shared their shopping list. Join it (one live list for the household)
 // or copy the open items into my own list.
-
-/** iPhone/iPad Safari outside the installed app: a different (anonymous) user than the home-screen app. */
-function isIosBrowserTab(): boolean {
-  const nav = navigator as Navigator & { standalone?: boolean }
-  const ios = /iPad|iPhone|iPod/.test(navigator.userAgent) || (navigator.platform === 'MacIntel' && navigator.maxTouchPoints > 1)
-  return ios && nav.standalone !== true
-}
 
 type State =
   | { kind: 'loading' }
@@ -29,7 +23,6 @@ export default function SharedShoppingList() {
   const [loaded, setLoaded] = useState<State>({ kind: 'loading' })
   const [busy, setBusy] = useState<'join' | 'copy' | null>(null)
   const [actionError, setActionError] = useState<string | null>(null)
-  const [copiedLink, setCopiedLink] = useState(false)
   const [reloadKey, setReloadKey] = useState(0)
 
   const key = `${token}:${reloadKey}`
@@ -75,15 +68,6 @@ export default function SharedShoppingList() {
     } catch (e) {
       setActionError((e as Error).message)
       setBusy(null)
-    }
-  }
-
-  async function copyLink() {
-    try {
-      await navigator.clipboard.writeText(location.href)
-      setCopiedLink(true)
-    } catch {
-      /* the link is visible in the address bar anyway */
     }
   }
 
@@ -147,22 +131,7 @@ export default function SharedShoppingList() {
         </p>
       </header>
 
-      {isIosBrowserTab() && (
-        <div className="rounded-xl border border-amber-300 bg-amber-50 p-4 text-sm text-amber-900">
-          <p className="font-semibold">פתחתם את הקישור בספארי?</p>
-          <p className="mt-1">
-            ספארי והאפליקציה שעל מסך הבית נפרדים. כדי שהרשימה תופיע באפליקציה: העתיקו את הקישור, פתחו את האפליקציה, לחצו
-            על "הוספה" והדביקו אותו שם.
-          </p>
-          <button
-            type="button"
-            onClick={copyLink}
-            className="mt-3 min-h-11 rounded-full border border-amber-400 bg-white px-4 font-medium active:bg-amber-100"
-          >
-            {copiedLink ? 'הקישור הועתק ✓' : 'העתק קישור'}
-          </button>
-        </div>
-      )}
+      <OpenInAppNotice what="list" />
 
       {open.length > 0 && (
         <ul className="divide-y divide-stone-100 overflow-hidden rounded-2xl bg-white shadow-sm">

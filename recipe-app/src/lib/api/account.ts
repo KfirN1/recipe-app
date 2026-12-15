@@ -125,6 +125,12 @@ export async function deleteAllData(userId: string): Promise<void> {
   // let me delete a shared list I joined, so filter by user), then recipes (share links cascade).
   await deleteSharing()
   unwrap(await supabase.from('shopping_items').delete().eq('user_id', userId))
+  unwrap(await supabase.from('profiles').delete().eq('user_id', userId))
+  try {
+    localStorage.removeItem('my-name')
+  } catch {
+    /* private mode */
+  }
   unwrap(await supabase.from('recipes').delete().not('id', 'is', null))
 
   const bucket = supabase.storage.from(IMAGE_BUCKET)

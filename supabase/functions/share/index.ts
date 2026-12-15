@@ -1,6 +1,6 @@
 // share: read and copy recipes that another user shared by link.
 // JWT required (any signed-in user, anonymous included).
-//   GET  ?token=…      → SharedRecipeView (1-hour signed image URL). 404 if unknown or revoked.
+//   GET  ?token=…      → SharedRecipeView (1-hour signed image URL, sharer's first name if set). 404 if unknown or revoked.
 //   POST { token }     → { id } of a copy in the caller's own book (image copied too).
 // It uses the service role (SUPABASE_SERVICE_ROLE_KEY, injected by Supabase) because the recipe
 // belongs to someone else. It only ever returns the whitelisted recipe fields below, never
@@ -96,13 +96,17 @@ Deno.serve(async (req) => {
     publicRecipe.steps ??= []
     publicRecipe.tags ??= []
 
+    // The sharer's chosen first name (profiles), for the credit line. Null if they never set one.
+    const { data: profile } = await admin.from('profiles').select('display_name').eq('user_id', r.user_id).maybeSingle()
+    const sharedBy = (profile?.display_name as string | undefined)?.trim().slice(0, 40) || null
+
     if (req.method === 'GET') {
       let image_url: string | null = null
       if (r.image_path) {
         const { data } = await admin.storage.from(BUCKET).createSignedUrl(r.image_path, 3600)
         image_url = data?.signedUrl ?? null
       }
-      return json({ token, recipe: publicRecipe, image_url })
+      return json({ token, recipe: publicRecipe, image_url, shared_by: sharedBy })
     }
 
     // POST: copy into the caller's book.
@@ -134,7 +138,7 @@ Deno.serve(async (req) => {
     // Service role bypasses RLS, so user_id must be set explicitly to the caller.
     const { data: inserted, error: insertError } = await admin
       .from('recipes')
-      .insert({ ...publicRecipe, user_id: callerId, image_path, shared_from: r.id, is_favorite: false, notes: null })
+      .insert({ ...publicRecipe, user_id: callerId, image_path, shared_from: r.id, shared_by_name: sharedBy, is_favorite: false, notes: null })
       .select('id')
       .single()
     if (insertError) {

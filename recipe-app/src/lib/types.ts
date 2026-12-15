@@ -29,6 +29,8 @@ export interface Recipe {
   is_favorite: boolean
   /** id of the original recipe when saved from a share link */
   shared_from: string | null
+  /** first name of whoever shared it (credit), when they had set one */
+  shared_by_name?: string | null
   created_at: string
   updated_at: string
 }
@@ -38,7 +40,10 @@ export type RecipeInput = Omit<Recipe, 'id' | 'user_id' | 'created_at' | 'update
 
 export interface ShoppingItem {
   id: string
+  /** whose list the item is on (the list owner) */
   user_id: string
+  /** who added it (null for rows from before names existed) */
+  added_by?: string | null
   text: string
   recipe_id: string | null
   checked: boolean
@@ -114,6 +119,8 @@ export interface SharedRecipeView {
   >
   /** short-lived signed URL, or null */
   image_url: string | null
+  /** the sharer's first name, if they set one */
+  shared_by?: string | null
 }
 
 export const CATEGORIES = ['ארוחת בוקר', 'עיקריות', 'בשרי', 'חלבי', 'טבעוני', 'תוספות', 'סלטים', 'מרקים', 'מאפים', 'קינוחים', 'משקאות'] as const

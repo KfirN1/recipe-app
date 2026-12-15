@@ -1,8 +1,9 @@
 // Track C: full-screen cooking mode. One step at a time, timers, ingredients sheet, screen kept on.
 import { useCallback, useEffect, useMemo, useRef, useState, type TouchEvent } from 'react'
-import { Link, useNavigate, useParams } from 'react-router-dom'
+import { Link, useNavigate, useParams, useSearchParams } from 'react-router-dom'
 import { getRecipe } from '../lib/api/recipes'
-import { addItems, ingredientText } from '../lib/api/shopping'
+import { addItems, ingredientText, isSectionRow } from '../lib/api/shopping'
+import { ingredientsInStep, scaleIngredient } from '../lib/ingredients'
 import type { Ingredient, Recipe } from '../lib/types'
 import { useToast } from '../components/recipe/Toast'
 import { parseDurations, type DurationMatch } from '../lib/cook/durations'
@@ -20,6 +21,10 @@ const SWIPE_MIN_PX = 60
 export default function CookMode() {
   const { id = '' } = useParams()
   const navigate = useNavigate()
+  // ?x=2: the recipe page asked for double amounts (its servings control).
+  const [params] = useSearchParams()
+  const rawFactor = Number(params.get('x'))
+  const factor = Number.isFinite(rawFactor) && rawFactor > 0 && rawFactor <= 100 ? rawFactor : 1
   const [recipe, setRecipe] = useState<Recipe | null>(null)
   const [error, setError] = useState(false)
 
@@ -69,6 +74,11 @@ export default function CookMode() {
   const current = Math.min(step, Math.max(0, total - 1))
   const text = steps[current] ?? ''
   const matches = useMemo(() => parseDurations(text), [text])
+  const ingredients = useMemo(
+    () => (recipe?.ingredients ?? []).map((ing) => (isSectionRow(ing) ? ing : scaleIngredient(ing, factor))),
+    [recipe, factor],
+  )
+  const stepIngredients = useMemo(() => ingredientsInStep(text, ingredients).map((i) => ingredients[i]), [text, ingredients])
 
   const exit = useCallback(() => navigate(`/recipe/${id}`), [navigate, id])
   const go = useCallback((delta: number) => setStep((s) => Math.min(Math.max(0, s + delta), Math.max(0, total - 1))), [setStep, total])
@@ -143,7 +153,7 @@ export default function CookMode() {
         >
           ✕
         </button>
-        <h1 className="min-w-0 flex-1 truncate text-lg font-bold">{recipe.title}</h1>
+        <h1 className="line-clamp-2 min-w-0 flex-1 text-lg leading-tight font-bold">{recipe.title}</h1>
         <button
           onClick={() => setSheetOpen(true)}
           className="min-h-12 shrink-0 rounded-full bg-white px-4 text-base font-semibold text-brand-700 shadow-sm"
@@ -183,6 +193,19 @@ export default function CookMode() {
 
           <main className="flex-1 touch-pan-y px-5 py-6" onTouchStart={onTouchStart} onTouchEnd={onTouchEnd}>
             <StepText key={current} text={text} matches={matches} onStart={start} />
+            {stepIngredients.length > 0 && (
+              <div className="mt-6 rounded-2xl bg-white p-4 shadow-sm">
+                <p className="mb-2 text-sm font-semibold text-stone-500">🧺 בשלב הזה</p>
+                <ul className="flex flex-col gap-1 text-lg">
+                  {stepIngredients.map((ing, i) => (
+                    <li key={i} className="leading-snug">
+                      {ing.amount && <span className="font-semibold text-brand-900">{ing.amount} </span>}
+                      {ing.name}
+                    </li>
+                  ))}
+                </ul>
+              </div>
+            )}
           </main>
         </>
       )}
@@ -210,7 +233,7 @@ export default function CookMode() {
 
       <IngredientsSheet
         open={sheetOpen}
-        ingredients={recipe.ingredients ?? []}
+        ingredients={ingredients}
         checked={checked}
         onToggle={(i) =>
           setChecked((list) => {

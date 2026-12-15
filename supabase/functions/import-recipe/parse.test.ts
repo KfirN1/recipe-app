@@ -285,3 +285,11 @@ describe('helpers', () => {
     })
   })
 })
+
+describe('splitIngredient units', () => {
+  it('keeps short gram and ml spellings with the amount', () => {
+    expect(splitIngredient('100 גר שום')).toEqual({ amount: '100 גר', name: 'שום' })
+    expect(splitIngredient('120 מ״ל שמן זית')).toEqual({ amount: '120 מ״ל', name: 'שמן זית' })
+    expect(splitIngredient('2 גרידת לימון')).toEqual({ amount: '2', name: 'גרידת לימון' })
+  })
+})

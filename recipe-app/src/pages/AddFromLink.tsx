@@ -193,7 +193,7 @@ export default function AddFromLink() {
           <label htmlFor="recipe-url" className="text-lg font-semibold">
             🔗 מקישור
           </label>
-          <p className="-mt-2 text-sm text-stone-500">סרטון מטיקטוק או מאינסטגרם, או כל אתר מתכונים.</p>
+          <p className="-mt-2 text-sm text-stone-500">סרטון מטיקטוק או מאינסטגרם, אתר מתכונים, או קישור ששלחו לכם מהאפליקציה (מתכון או רשימת קניות).</p>
           <input
             id="recipe-url"
             type="url"

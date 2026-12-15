@@ -62,6 +62,17 @@ export async function deleteItem(id: string): Promise<void> {
   unwrap(await supabase.from('shopping_items').delete().eq('id', id))
 }
 
+/** Ticks or unticks several rows at once (one merged line on the Shopping page). */
+export async function setCheckedMany(ids: string[], checked: boolean): Promise<void> {
+  if (ids.length === 0) return
+  unwrap(await supabase.from('shopping_items').update({ checked }).in('id', ids))
+}
+
+export async function deleteItems(ids: string[]): Promise<void> {
+  if (ids.length === 0) return
+  unwrap(await supabase.from('shopping_items').delete().in('id', ids))
+}
+
 /** Deletes the checked items of one list (RLS would also allow the other list I can see). */
 export async function clearChecked(ownerId: string): Promise<void> {
   unwrap(await supabase.from('shopping_items').delete().eq('user_id', ownerId).eq('checked', true))

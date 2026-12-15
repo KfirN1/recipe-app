@@ -2,6 +2,9 @@ import { useEffect, useState } from 'react'
 import { Link, useNavigate, useParams } from 'react-router-dom'
 import { getShared, saveSharedCopy, ShareNotFoundError } from '../lib/api/share'
 import type { SharedRecipeView, SourceType } from '../lib/types'
+import { normalizeIngredient } from '../lib/ingredients'
+import { isSectionRow } from '../lib/api/shopping'
+import OpenInAppNotice from '../components/OpenInAppNotice'
 
 // Track A owns this page: #/s/:token, a read-only preview of someone else's recipe.
 
@@ -11,13 +14,6 @@ const SOURCE_LABEL: Record<SourceType, string> = {
   tiktok: 'מטיקטוק',
   instagram: 'מאינסטגרם',
   other: 'מקור',
-}
-
-/** iPhone/iPad Safari outside the installed app: a different (anonymous) user than the home-screen app. */
-function isIosBrowserTab(): boolean {
-  const nav = navigator as Navigator & { standalone?: boolean }
-  const ios = /iPad|iPhone|iPod/.test(navigator.userAgent) || (navigator.platform === 'MacIntel' && navigator.maxTouchPoints > 1)
-  return ios && nav.standalone !== true
 }
 
 function hostOf(url: string): string {
@@ -39,7 +35,6 @@ export default function SharedRecipe() {
   const [loaded, setLoaded] = useState<State>({ kind: 'loading' })
   const [saving, setSaving] = useState(false)
   const [saveError, setSaveError] = useState<string | null>(null)
-  const [copied, setCopied] = useState(false)
   const [reloadKey, setReloadKey] = useState(0)
 
   const key = `${token}:${reloadKey}`
@@ -71,15 +66,6 @@ export default function SharedRecipe() {
     }
   }
 
-  async function copyLink() {
-    try {
-      await navigator.clipboard.writeText(location.href)
-      setCopied(true)
-    } catch {
-      /* the link is visible in the address bar anyway */
-    }
-  }
-
   if (state.kind === 'loading') {
     return <p className="py-16 text-center text-stone-500">טוען את המתכון…</p>
   }
@@ -107,7 +93,7 @@ export default function SharedRecipe() {
     )
   }
 
-  const { recipe, image_url } = state.view
+  const { recipe, image_url, shared_by } = state.view
   const times = [
     recipe.prep_minutes ? `הכנה ${recipe.prep_minutes} דק׳` : null,
     recipe.cook_minutes ? `בישול ${recipe.cook_minutes} דק׳` : null,
@@ -116,24 +102,11 @@ export default function SharedRecipe() {
 
   return (
     <article className="flex flex-col gap-5">
-      <p className="rounded-xl bg-brand-100 px-4 py-2 text-sm text-brand-900">שיתפו איתך מתכון. אפשר לשמור עותק בספר שלך.</p>
+      <p className="rounded-xl bg-brand-100 px-4 py-2 text-sm text-brand-900">
+        🤝 {shared_by ? <>מתכון ששותף איתך על ידי <bdi className="font-semibold">{shared_by}</bdi>.</> : 'שיתפו איתך מתכון.'} אפשר לשמור אותו בספר שלך, עם קרדיט.
+      </p>
 
-      {isIosBrowserTab() && (
-        <div className="rounded-xl border border-amber-300 bg-amber-50 p-4 text-sm text-amber-900">
-          <p className="font-semibold">פתחתם את הקישור בספארי?</p>
-          <p className="mt-1">
-            ספארי והאפליקציה שעל מסך הבית שומרים מתכונים בנפרד. כדי שהמתכון יישמר באפליקציה: העתיקו את הקישור, פתחו את
-            האפליקציה, לחצו על "הוספה" והדביקו אותו שם.
-          </p>
-          <button
-            type="button"
-            onClick={copyLink}
-            className="mt-3 min-h-11 rounded-full border border-amber-400 bg-white px-4 font-medium active:bg-amber-100"
-          >
-            {copied ? 'הקישור הועתק ✓' : 'העתק קישור'}
-          </button>
-        </div>
-      )}
+      <OpenInAppNotice what="recipe" />
 
       {image_url && <img src={image_url} alt="" className="aspect-[4/3] w-full rounded-2xl object-cover" />}
 
@@ -154,7 +127,13 @@ export default function SharedRecipe() {
         <section>
           <h2 className="mb-2 text-lg font-semibold">מצרכים</h2>
           <ul className="flex flex-col gap-1">
-            {recipe.ingredients.map((ing, i) => (
+            {recipe.ingredients.map((raw, i) => {
+              const ing = isSectionRow(raw) ? raw : normalizeIngredient(raw)
+              return isSectionRow(raw) ? (
+                <li key={i} className="pt-2 font-semibold text-stone-700">
+                  {raw.name}
+                </li>
+              ) : (
               <li key={i} className="flex gap-2">
                 <span aria-hidden className="text-brand-500">
                   •
@@ -164,7 +143,8 @@ export default function SharedRecipe() {
                   {ing.name}
                 </span>
               </li>
-            ))}
+              )
+            })}
           </ul>
         </section>
       )}
