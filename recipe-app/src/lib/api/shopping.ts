@@ -1,0 +1,27 @@
+import { supabase, unwrap } from '../supabase'
+import type { Ingredient, ShoppingItem } from '../types'
+
+export async function listItems(): Promise<ShoppingItem[]> {
+  return unwrap(await supabase.from('shopping_items').select('*').order('created_at'))
+}
+
+/** Used by RecipeView ("add to shopping list") and by the Shopping page. */
+export async function addItems(texts: string[], recipeId: string | null = null): Promise<ShoppingItem[]> {
+  const rows = texts.map((text) => text.trim()).filter(Boolean).map((text) => ({ text, recipe_id: recipeId }))
+  if (rows.length === 0) return []
+  return unwrap(await supabase.from('shopping_items').insert(rows).select())
+}
+
+export const ingredientText = (i: Ingredient) => (i.amount ? `${i.amount} ${i.name}` : i.name)
+
+export async function setChecked(id: string, checked: boolean): Promise<void> {
+  unwrap(await supabase.from('shopping_items').update({ checked }).eq('id', id))
+}
+
+export async function deleteItem(id: string): Promise<void> {
+  unwrap(await supabase.from('shopping_items').delete().eq('id', id))
+}
+
+export async function clearChecked(): Promise<void> {
+  unwrap(await supabase.from('shopping_items').delete().eq('checked', true))
+}

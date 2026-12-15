@@ -1,0 +1,21 @@
+@import "tailwindcss";
+
+@theme {
+  --color-brand-50: #fffaf3;
+  --color-brand-100: #fde7d4;
+  --color-brand-500: #ea580c;
+  --color-brand-700: #c2410c;
+  --color-brand-900: #7c2d12;
+  --font-sans: "Rubik", "Assistant", system-ui, -apple-system, "Segoe UI", sans-serif;
+}
+
+html, body, #root {
+  min-height: 100%;
+}
+
+body {
+  @apply bg-brand-50 text-stone-900 antialiased;
+  /* room for the iPhone notch and home indicator in standalone mode */
+  padding-top: env(safe-area-inset-top);
+  -webkit-tap-highlight-color: transparent;
+}

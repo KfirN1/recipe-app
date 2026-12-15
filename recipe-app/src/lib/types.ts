@@ -1,0 +1,99 @@
+// Shared data contract. Every track builds on these types.
+// Matches supabase/migrations/20261215000000_init.sql — change both together.
+
+export type SourceType = 'manual' | 'website' | 'tiktok' | 'instagram' | 'other'
+
+export interface Ingredient {
+  name: string
+  /** free text, e.g. "2 כוסות", "200 גרם", "קורט" */
+  amount?: string
+}
+
+export interface Recipe {
+  id: string
+  user_id: string
+  title: string
+  source_type: SourceType
+  source_url: string | null
+  /** path inside the "recipe-images" bucket: `${user_id}/${uuid}.jpg` */
+  image_path: string | null
+  description: string | null
+  ingredients: Ingredient[]
+  steps: string[]
+  servings: number | null
+  prep_minutes: number | null
+  cook_minutes: number | null
+  category: string | null
+  tags: string[]
+  notes: string | null
+  is_favorite: boolean
+  /** id of the original recipe when saved from a share link */
+  shared_from: string | null
+  created_at: string
+  updated_at: string
+}
+
+/** Fields the user can set; the rest are filled by the database. */
+export type RecipeInput = Omit<Recipe, 'id' | 'user_id' | 'created_at' | 'updated_at'>
+
+export interface ShoppingItem {
+  id: string
+  user_id: string
+  text: string
+  recipe_id: string | null
+  checked: boolean
+  created_at: string
+}
+
+export interface RecipeShare {
+  token: string
+  recipe_id: string
+  owner_id: string
+  created_at: string
+  revoked_at: string | null
+}
+
+/** What the import-recipe function returns: a draft the user reviews before saving. */
+export interface RecipeDraft extends Partial<RecipeInput> {
+  title: string
+  source_type: SourceType
+  source_url: string
+  /** the function already copied the image into the user's storage folder (remote CDN links expire) */
+  image_path?: string | null
+}
+
+/** Route state for /new: AddFromLink and SharedRecipe navigate there with a draft to review. */
+export interface NewRecipeRouteState {
+  draft?: RecipeDraft
+}
+
+/** Read-only view of a shared recipe, returned by the share function. */
+export interface SharedRecipeView {
+  token: string
+  recipe: Pick<
+    Recipe,
+    'title' | 'source_type' | 'source_url' | 'description' | 'ingredients' | 'steps' | 'servings' | 'prep_minutes' | 'cook_minutes' | 'category' | 'tags'
+  >
+  /** short-lived signed URL, or null */
+  image_url: string | null
+}
+
+export const CATEGORIES = ['ארוחת בוקר', 'עיקריות', 'בשרי', 'חלבי', 'טבעוני', 'תוספות', 'סלטים', 'מרקים', 'מאפים', 'קינוחים', 'משקאות'] as const
+
+export const emptyRecipe = (): RecipeInput => ({
+  title: '',
+  source_type: 'manual',
+  source_url: null,
+  image_path: null,
+  description: null,
+  ingredients: [],
+  steps: [],
+  servings: null,
+  prep_minutes: null,
+  cook_minutes: null,
+  category: null,
+  tags: [],
+  notes: null,
+  is_favorite: false,
+  shared_from: null,
+})
