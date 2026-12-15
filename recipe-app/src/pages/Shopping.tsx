@@ -380,7 +380,7 @@ export default function Shopping() {
           id="new-item"
           value={draft}
           onChange={(e) => setDraft(e.target.value)}
-          placeholder="למשל: חלב, 2 עגבניות"
+          placeholder="למשל: חלב"
           enterKeyHint="done"
           autoComplete="off"
           className="min-h-12 min-w-0 flex-1 rounded-xl border border-stone-300 bg-white px-3 text-lg focus:border-brand-500 focus:outline-none"
