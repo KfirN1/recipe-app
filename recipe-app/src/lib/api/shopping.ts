@@ -25,3 +25,14 @@ export async function deleteItem(id: string): Promise<void> {
 export async function clearChecked(): Promise<void> {
   unwrap(await supabase.from('shopping_items').delete().eq('checked', true))
 }
+
+/** A shopping item plus the title of the recipe it came from (null for manual items or a deleted recipe). */
+export type ShoppingItemWithRecipe = ShoppingItem & { recipe_title: string | null }
+
+/** The Shopping page list: items with their recipe title, through the recipe_id foreign key. */
+export async function listItemsWithRecipe(): Promise<ShoppingItemWithRecipe[]> {
+  const rows = unwrap(
+    await supabase.from('shopping_items').select('*, recipes(title)').order('created_at'),
+  ) as unknown as (ShoppingItem & { recipes: { title: string } | null })[]
+  return rows.map(({ recipes, ...item }) => ({ ...item, recipe_title: recipes?.title ?? null }))
+}
