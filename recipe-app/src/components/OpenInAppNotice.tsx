@@ -10,7 +10,7 @@ function isIosBrowserTab(): boolean {
 
 /**
  * Shown on a shared link opened in Safari. iPhone never opens links in a home-screen app,
- * so: copy the link here, open the app, paste it in "הוספה".
+ * so: copy the link here, open the app, paste it there (recipe: "הוספה"; list: "קניות").
  */
 export default function OpenInAppNotice({ what }: { what: 'recipe' | 'list' }) {
   const [copied, setCopied] = useState(false)
@@ -46,7 +46,11 @@ export default function OpenInAppNotice({ what }: { what: 'recipe' | 'list' }) {
         </li>
         <li className="flex items-center gap-2">
           <Step n={3} />
-          <span>לוחצים "הוספה" ואז "📋 הדבק קישור"</span>
+          <span>
+            {what === 'recipe'
+              ? 'לוחצים "הוספה" ואז "📋 הדבק קישור"'
+              : 'לוחצים "קניות" ואז "הדבקת קישור", והרשימה תתווסף לבד'}
+          </span>
         </li>
       </ol>
       <p className="mt-3 text-sm">

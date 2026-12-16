@@ -13,6 +13,7 @@ import {
   createListShare,
   deleteItems,
   deleteList,
+  joinSharedList,
   leaveSharedList,
   listItemsWithRecipe,
   listShareLink,
@@ -27,6 +28,7 @@ import {
   subscribeToList,
   type ShoppingItemWithRecipe,
 } from '../lib/api/shopping'
+import { listShareTokenFromUrl } from '../lib/api/import'
 import { cachedName, listPeople, MAX_NAME, setMyName } from '../lib/api/profile'
 import type { ShoppingList, ShoppingRouteState } from '../lib/types'
 import { buildShareText, splitInput } from '../components/shopping/list'
@@ -375,6 +377,37 @@ export default function Shopping() {
     }
   }
 
+  /**
+   * A list link copied in Safari (iPhone never opens links in the home-screen app): one tap
+   * reads it from the clipboard and joins, and the list opens as a new tab.
+   */
+  async function joinFromClipboard() {
+    let text = ''
+    try {
+      text = await navigator.clipboard.readText()
+    } catch {
+      say('אין גישה ללוח. העתיקו את הקישור שוב ונסו שוב')
+      return
+    }
+    const token = listShareTokenFromUrl(text)
+    if (!token) {
+      say('לא מצאנו קישור לרשימה בלוח. העתיקו את הקישור מההודעה ונסו שוב')
+      return
+    }
+    try {
+      const joined = await joinSharedList(token)
+      const all = await myLists()
+      const added = all.find((l) => l.id === joined)
+      setNameSheet(null)
+      commitPending()
+      setSelected(joined)
+      reload()
+      say(added && !added.is_owner ? `"${listTitle(added)}" נוספה לרשימות שלכם` : 'הרשימה פתוחה')
+    } catch (e) {
+      say((e as Error).message)
+    }
+  }
+
   async function saveName(e: FormEvent) {
     e.preventDefault()
     if (!nameSheet) return
@@ -448,6 +481,13 @@ export default function Shopping() {
             className="min-h-11 shrink-0 rounded-full border border-dashed border-brand-700 px-4 font-semibold text-brand-700 disabled:opacity-40"
           >
             ＋ רשימה חדשה
+          </button>
+          <button
+            onClick={joinFromClipboard}
+            disabled={!online}
+            className="min-h-11 shrink-0 rounded-full border border-dashed border-brand-700 px-4 font-semibold text-brand-700 disabled:opacity-40"
+          >
+            🔗 הדבקת קישור
           </button>
         </div>
       )}
@@ -689,6 +729,15 @@ export default function Shopping() {
               <p className="text-sm text-stone-600">
                 למשל רשימה לבית, לעבודה או לארוחה מיוחדת. אחרי שתיצרו אותה אפשר לשתף אותה בכפתור השיתוף.
               </p>
+            )}
+            {nameSheet.mode === 'new' && (
+              <button
+                type="button"
+                onClick={joinFromClipboard}
+                className="min-h-11 self-start rounded-xl border border-brand-700 bg-white px-4 font-semibold text-brand-700"
+              >
+                🔗 קיבלתם קישור לרשימה? הדבקה
+              </button>
             )}
             <label className="flex flex-col gap-1 text-sm text-stone-600">
               שם הרשימה

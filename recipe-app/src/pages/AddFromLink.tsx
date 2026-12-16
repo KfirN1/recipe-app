@@ -1,4 +1,5 @@
 import { useEffect, useEffectEvent, useRef, useState, type FormEvent } from 'react'
+import { joinSharedList } from '../lib/api/shopping'
 import { Link, useNavigate, useSearchParams } from 'react-router-dom'
 import {
   extractUrl,
@@ -11,7 +12,7 @@ import {
   shareTokenFromUrl,
   listShareTokenFromUrl,
 } from '../lib/api/import'
-import type { NewRecipeRouteState, RecipeDraft } from '../lib/types'
+import type { NewRecipeRouteState, RecipeDraft, ShoppingRouteState } from '../lib/types'
 
 // #/add: the one "new recipe" screen (bottom-bar "הוספה" and the "＋ חדש" button on Home).
 // Three ways in: a link (imported by the import-recipe function), pasted text (parsed on the phone),
@@ -67,7 +68,14 @@ export default function AddFromLink() {
     }
     const listToken = listShareTokenFromUrl(trimmed)
     if (listToken) {
-      navigate(`/l/${listToken}`)
+      // A shopping-list link: join it right away and open it as a tab on the Shopping page.
+      try {
+        const listId = await joinSharedList(listToken)
+        const state: ShoppingRouteState = { listId, notice: 'הרשימה נוספה לרשימות שלכם' }
+        navigate('/shopping', { state })
+      } catch (e) {
+        setError((e as Error).message)
+      }
       return
     }
     const url = extractUrl(trimmed) ?? (/^[\w.-]+\.[a-z]{2,}(\/\S*)?$/i.test(trimmed) ? `https://${trimmed}` : null)
