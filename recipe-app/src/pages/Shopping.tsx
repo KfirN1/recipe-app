@@ -402,7 +402,7 @@ export default function Shopping() {
       commitPending()
       setSelected(joined)
       reload()
-      say(added && !added.is_owner ? `"${listTitle(added)}" נוספה לרשימות שלכם` : 'הרשימה פתוחה')
+      say(added && !added.is_owner ? `נוספה הרשימה "${listTitle(added)}"` : 'הרשימה פתוחה')
     } catch (e) {
       say((e as Error).message)
     }
@@ -487,7 +487,7 @@ export default function Shopping() {
             disabled={!online}
             className="min-h-11 shrink-0 rounded-full border border-dashed border-brand-700 px-4 font-semibold text-brand-700 disabled:opacity-40"
           >
-            🔗 הדבקת קישור
+            🔗 הצטרפות לרשימה
           </button>
         </div>
       )}
@@ -736,7 +736,7 @@ export default function Shopping() {
                 onClick={joinFromClipboard}
                 className="min-h-11 self-start rounded-xl border border-brand-700 bg-white px-4 font-semibold text-brand-700"
               >
-                🔗 קיבלתם קישור לרשימה? הדבקה
+                🔗 קיבלתם קישור? הצטרפות לרשימה
               </button>
             )}
             <label className="flex flex-col gap-1 text-sm text-stone-600">
