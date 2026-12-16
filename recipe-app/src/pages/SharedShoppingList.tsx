@@ -139,8 +139,6 @@ export default function SharedShoppingList() {
         </p>
       </header>
 
-      <OpenInAppNotice what="list" />
-
       {open.length > 0 && (
         <ul className="divide-y divide-stone-100 overflow-hidden rounded-2xl bg-white shadow-sm">
           {open.slice(0, 30).map((item, i) => (
@@ -152,6 +150,7 @@ export default function SharedShoppingList() {
         </ul>
       )}
 
+      <OpenInAppNotice what="list" label="👥 הצטרפות לרשימה">
       <div className="flex flex-col gap-3">
         {actionError && <p className="rounded-lg bg-red-50 px-3 py-2 text-sm text-red-700">{actionError}</p>}
         <button
@@ -177,6 +176,7 @@ export default function SharedShoppingList() {
           </span>
         </button>
       </div>
+      </OpenInAppNotice>
     </article>
   )
 }

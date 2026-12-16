@@ -106,8 +106,6 @@ export default function SharedRecipe() {
         🤝 {shared_by ? <>מתכון ששותף איתך על ידי <bdi className="font-semibold">{shared_by}</bdi>.</> : 'שיתפו איתך מתכון.'} אפשר לשמור אותו בספר שלך, עם קרדיט.
       </p>
 
-      <OpenInAppNotice what="recipe" />
-
       {image_url && <img src={image_url} alt="" className="aspect-[4/3] w-full rounded-2xl object-cover" />}
 
       <header className="flex flex-col gap-2">
@@ -176,15 +174,17 @@ export default function SharedRecipe() {
       )}
 
       <div className="sticky bottom-24 flex flex-col gap-2 pt-2" style={{ marginBottom: 'env(safe-area-inset-bottom)' }}>
-        {saveError && <p className="rounded-lg bg-red-50 px-3 py-2 text-sm text-red-700">{saveError}</p>}
-        <button
-          type="button"
-          onClick={onSave}
-          disabled={saving}
-          className="min-h-12 rounded-full bg-brand-700 px-6 text-lg font-semibold text-white shadow-md active:bg-brand-900 disabled:opacity-60"
-        >
-          {saving ? 'שומר…' : 'שמור לספר שלי'}
-        </button>
+        <OpenInAppNotice what="recipe" label="📲 שמירת המתכון באפליקציה">
+          {saveError && <p className="rounded-lg bg-red-50 px-3 py-2 text-sm text-red-700">{saveError}</p>}
+          <button
+            type="button"
+            onClick={onSave}
+            disabled={saving}
+            className="min-h-12 rounded-full bg-brand-700 px-6 text-lg font-semibold text-white shadow-md active:bg-brand-900 disabled:opacity-60"
+          >
+            {saving ? 'שומר…' : 'שמור לספר שלי'}
+          </button>
+        </OpenInAppNotice>
       </div>
     </article>
   )

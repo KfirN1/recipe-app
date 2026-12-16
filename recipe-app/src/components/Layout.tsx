@@ -1,5 +1,6 @@
 import type { ReactNode } from 'react'
 import { NavLink, Outlet } from 'react-router-dom'
+import ContinueFromSafari from './ContinueFromSafari'
 
 // Line icons drawn with currentColor, so they take the tab's color (teal when active).
 const icons: Record<string, ReactNode> = {
@@ -43,6 +44,7 @@ export default function Layout() {
   return (
     <div className="mx-auto flex min-h-dvh max-w-2xl flex-col">
       <main className="flex-1 px-4 pb-28 pt-4">
+        <ContinueFromSafari />
         <Outlet />
       </main>
       <nav
