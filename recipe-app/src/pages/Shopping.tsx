@@ -422,7 +422,7 @@ export default function Shopping() {
       </header>
 
       {lists && (
-        <div className="-mx-4 flex gap-2 overflow-x-auto px-4 pb-1" role="tablist" aria-label="הרשימות שלי">
+        <div className="-mx-4 flex gap-2 overflow-x-auto px-4 pb-1 [scrollbar-width:none]" role="tablist" aria-label="הרשימות שלי">
           {lists.map((l) => {
             const on = l.id === (switching ? selected : listId)
             const open = l.id === listId && items ? leftCount : l.open_count
@@ -687,7 +687,7 @@ export default function Shopping() {
             </h2>
             {nameSheet.mode === 'new' && (
               <p className="text-sm text-stone-600">
-                למשל רשימה לבית, לעבודה או לארוחה מיוחדת. אחרי שתיצרו אותה אפשר לשתף אותה דרך "📤 שיתוף".
+                למשל רשימה לבית, לעבודה או לארוחה מיוחדת. אחרי שתיצרו אותה אפשר לשתף אותה בכפתור השיתוף.
               </p>
             )}
             <label className="flex flex-col gap-1 text-sm text-stone-600">
