@@ -6,6 +6,7 @@ import { addItems, ingredientText, isSectionRow } from '../lib/api/shopping'
 import { scaleIngredient } from '../lib/ingredients'
 import type { Recipe } from '../lib/types'
 import ShareButton from '../components/ShareButton'
+import { EditIcon } from '../components/icons'
 import FavoriteButton from '../components/recipe/FavoriteButton'
 import RecipeImage from '../components/recipe/RecipeImage'
 import SourceBadge from '../components/recipe/SourceBadge'
@@ -124,7 +125,7 @@ export default function RecipeView() {
   return (
     <article className="-mx-4 -mt-4">
       <div className="relative">
-        <RecipeImage src={image} alt={r.title} eager className={r.image_path ? 'aspect-[4/3] max-h-[60vh] w-full' : 'h-32 w-full'} />
+        <RecipeImage src={image} alt={r.title} eager className={r.image_path ? 'aspect-[4/3] max-h-[60vh] w-full' : 'h-44 w-full'} />
         <button
           type="button"
           onClick={() => (history.length > 1 ? navigate(-1) : navigate('/'))}
@@ -133,7 +134,18 @@ export default function RecipeView() {
         >
           <span aria-hidden>→</span>
         </button>
-        <FavoriteButton value={r.is_favorite} onToggle={toggleFavorite} className="absolute end-3 top-3 bg-white/90 shadow" />
+        {/* Favorite, edit and share: round buttons in one column on the image */}
+        <div className="absolute end-3 top-3 flex flex-col gap-2">
+          <FavoriteButton value={r.is_favorite} onToggle={toggleFavorite} className="bg-white/90 shadow" />
+          <Link
+            to={`/recipe/${r.id}/edit`}
+            aria-label="עריכת המתכון"
+            className="inline-flex size-11 items-center justify-center rounded-full bg-white/90 text-brand-700 shadow active:scale-90"
+          >
+            <EditIcon />
+          </Link>
+          <ShareButton recipe={r} className="bg-white/90 shadow" />
+        </div>
       </div>
 
       <div className="space-y-5 px-4 pt-4">
@@ -249,10 +261,6 @@ export default function RecipeView() {
         <Notes recipe={r} onSaved={setRecipe} onError={() => show('שמירת ההערות נכשלה', { error: true })} />
 
         <div className="flex flex-wrap items-center gap-2 pb-4">
-          <ShareButton recipe={r} />
-          <Link to={`/recipe/${r.id}/edit`} className={btnSecondary}>
-            ✏️ עריכה
-          </Link>
           <button type="button" onClick={remove} disabled={busy} className={`${btnDanger} ms-auto`}>
             🗑️ מחיקה
           </button>

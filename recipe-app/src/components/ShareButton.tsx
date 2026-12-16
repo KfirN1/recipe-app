@@ -2,11 +2,13 @@ import { useEffect, useRef, useState } from 'react'
 import { createShare, getActiveShare, revokeShare, shareLink } from '../lib/api/share'
 import { cachedName, MAX_NAME, setMyName } from '../lib/api/profile'
 import type { Recipe } from '../lib/types'
+import { ShareIcon } from './icons'
 
 // One "שיתוף" button that opens a sheet: a link that opens in the other person's app and saves
 // the recipe there with credit. Same pattern as the shopping list.
 
-export default function ShareButton({ recipe }: { recipe: Recipe }) {
+/** A round icon button (like the favorite heart); className places it. */
+export default function ShareButton({ recipe, className = '' }: { recipe: Recipe; className?: string }) {
   const [open, setOpen] = useState(false)
   const [token, setToken] = useState<string | null>(null)
   const [preparing, setPreparing] = useState(false)
@@ -95,9 +97,10 @@ export default function ShareButton({ recipe }: { recipe: Recipe }) {
       <button
         type="button"
         onClick={openSheet}
-        className="min-h-11 rounded-full bg-brand-700 px-5 font-semibold text-white active:bg-brand-900"
+        aria-label="שיתוף המתכון"
+        className={`inline-flex size-11 shrink-0 items-center justify-center rounded-full text-brand-700 active:scale-90 ${className}`}
       >
-        📤 שיתוף
+        <ShareIcon />
       </button>
 
       {open && (
