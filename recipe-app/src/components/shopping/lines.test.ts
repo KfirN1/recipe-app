@@ -7,6 +7,7 @@ function item(text: string, opts: Partial<ShoppingItemWithRecipe> = {}): Shoppin
   n++
   return {
     id: `id${n}`,
+    list_id: 'l',
     user_id: 'u',
     text,
     recipe_id: null,

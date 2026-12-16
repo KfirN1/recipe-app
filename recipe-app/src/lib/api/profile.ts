@@ -49,8 +49,8 @@ export async function setMyName(raw: string): Promise<string> {
 }
 
 /** user_id → name for the people on a shopping list I own or joined. */
-export async function listPeople(ownerId: string): Promise<Map<string, string>> {
-  const { data, error } = await supabase.rpc('shopping_list_people', { list_owner: ownerId })
+export async function listPeople(listId: string): Promise<Map<string, string>> {
+  const { data, error } = await supabase.rpc('shopping_list_people', { list: listId })
   if (error) throw new Error(error.message)
   return new Map(((data ?? []) as { user_id: string; display_name: string }[]).map((p) => [p.user_id, p.display_name]))
 }

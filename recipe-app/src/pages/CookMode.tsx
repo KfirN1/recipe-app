@@ -2,7 +2,7 @@
 import { useCallback, useEffect, useMemo, useRef, useState, type TouchEvent } from 'react'
 import { Link, useNavigate, useParams, useSearchParams } from 'react-router-dom'
 import { getRecipe } from '../lib/api/recipes'
-import { addItems, ingredientText, isSectionRow } from '../lib/api/shopping'
+import { addedToLabel, addItems, ingredientText, isSectionRow } from '../lib/api/shopping'
 import { ingredientsInStep, scaleIngredient } from '../lib/ingredients'
 import type { Ingredient, Recipe } from '../lib/types'
 import { useToast } from '../components/recipe/Toast'
@@ -247,7 +247,7 @@ export default function CookMode() {
           try {
             // shopping_items.text is max 300 characters.
             await addItems(items.map((i) => ingredientText(i).slice(0, 300)), recipe.id)
-            show(items.length === 1 ? 'מצרך אחד נוסף לרשימת הקניות' : `${items.length} מצרכים נוספו לרשימת הקניות`)
+            show(items.length === 1 ? `מצרך אחד נוסף ${addedToLabel()}` : `${items.length} מצרכים נוספו ${addedToLabel()}`)
           } catch (e) {
             show('ההוספה לרשימת הקניות נכשלה', { error: true })
             throw e

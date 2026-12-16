@@ -40,7 +40,9 @@ export type RecipeInput = Omit<Recipe, 'id' | 'user_id' | 'created_at' | 'update
 
 export interface ShoppingItem {
   id: string
-  /** whose list the item is on (the list owner) */
+  /** the list it is on (table shopping_lists) */
+  list_id: string
+  /** the owner of that list (kept in step by a trigger) */
   user_id: string
   /** who added it (null for rows from before names existed) */
   added_by?: string | null
@@ -50,34 +52,46 @@ export interface ShoppingItem {
   created_at: string
 }
 
-/** A link to my shopping list (table shopping_shares). */
+/** A shopping list I can use (from my_shopping_lists()): one of mine, or one I joined. */
+export interface ShoppingList {
+  id: string
+  name: string
+  /** every user has one default list ("הרשימה שלי"); it cannot be renamed or deleted */
+  is_default: boolean
+  is_owner: boolean
+  owner_id: string
+  /** the owner's display name, when they set one */
+  owner_name: string | null
+  /** how many people joined it */
+  member_count: number
+  /** items not yet checked */
+  open_count: number
+}
+
+/** A link to one of my shopping lists (table shopping_shares). */
 export interface ShoppingShare {
   token: string
   owner_id: string
+  list_id: string
   created_at: string
   revoked_at: string | null
 }
 
 /** What shared_shopping_list(token) returns: the list behind a link, for the join-or-copy screen. */
 export interface SharedShoppingList {
+  list_id: string
+  name: string
+  is_default: boolean
+  owner_name: string | null
   is_owner: boolean
   is_member: boolean
   items: { text: string; checked: boolean }[]
 }
 
-/** Which list the Shopping page shows: my own, or the shared one I joined (table shopping_members). */
-export interface ShoppingListContext {
-  me: string
-  /** user_id of the rows on the list I use now (me, unless I joined someone's list) */
-  ownerId: string
-  isMember: boolean
-  /** how many people joined my own list */
-  memberCount: number
-}
-
-/** Route state for /shopping: a message to show once the list opens. */
+/** Route state for /shopping: a message to show once the list opens, and which list to open. */
 export interface ShoppingRouteState {
   notice?: string
+  listId?: string
 }
 
 export interface RecipeShare {

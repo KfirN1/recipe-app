@@ -2,7 +2,7 @@
 import { useEffect, useState } from 'react'
 import { Link, useNavigate, useParams } from 'react-router-dom'
 import { deleteRecipe, getRecipe, imageUrl, RecipeNotFoundError, setFavorite, updateRecipe } from '../lib/api/recipes'
-import { addItems, ingredientText, isSectionRow } from '../lib/api/shopping'
+import { addedToLabel, addItems, ingredientText, isSectionRow } from '../lib/api/shopping'
 import { scaleIngredient } from '../lib/ingredients'
 import type { Recipe } from '../lib/types'
 import ShareButton from '../components/ShareButton'
@@ -93,7 +93,7 @@ export default function RecipeView() {
     setBusy(true)
     try {
       await addItems(texts, r.id)
-      show(texts.length === 1 ? 'פריט אחד נוסף לרשימת הקניות' : `${texts.length} פריטים נוספו לרשימת הקניות`)
+      show(texts.length === 1 ? `פריט אחד נוסף ${addedToLabel()}` : `${texts.length} פריטים נוספו ${addedToLabel()}`)
       setChecked(new Set())
     } catch {
       show('ההוספה לרשימת הקניות נכשלה', { error: true })

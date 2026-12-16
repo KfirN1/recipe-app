@@ -1,25 +1,34 @@
 // Track C: the shopping list. Same-name items merge into one line, grouped by supermarket
 // department (or by recipe), optimistic updates with undo for deletes, offline read from the
 // service-worker cache.
-// Shared lists: the page shows the list I use now (mine, or the one I joined), updates live
-// through Realtime, shows who added what, and lets the owner share or stop sharing and a member leave.
+// Several lists: tabs at the top switch between my default list, lists I opened and lists
+// others shared with me. The open list updates live through Realtime and shows who added what.
+// The owner of a list can share it, stop sharing, rename or delete it; a member can leave it.
 import { useCallback, useEffect, useMemo, useRef, useState, type FormEvent } from 'react'
 import { Link, useLocation, useNavigate } from 'react-router-dom'
 import {
+  activeList,
   addItems,
+  createList,
   createListShare,
   deleteItems,
+  deleteList,
   leaveSharedList,
-  listContext,
   listItemsWithRecipe,
   listShareLink,
+  listTitle,
+  MAX_LIST_NAME,
+  myId,
+  myLists,
+  rememberActiveList,
+  renameList,
   setCheckedMany,
   stopSharingList,
   subscribeToList,
   type ShoppingItemWithRecipe,
 } from '../lib/api/shopping'
 import { cachedName, listPeople, MAX_NAME, setMyName } from '../lib/api/profile'
-import type { ShoppingListContext, ShoppingRouteState } from '../lib/types'
+import type { ShoppingList, ShoppingRouteState } from '../lib/types'
 import { buildShareText, splitInput } from '../components/shopping/list'
 import { groupLines, type GroupMode, type ShoppingLine } from '../components/shopping/lines'
 import { useOnline } from '../components/shopping/useOnline'
@@ -42,21 +51,28 @@ function initialMode(): GroupMode {
 export default function Shopping() {
   const online = useOnline()
   const [items, setItems] = useState<Item[] | null>(null)
-  const [ctx, setCtx] = useState<ShoppingListContext | null>(null)
+  const [lists, setLists] = useState<ShoppingList[] | null>(null)
+  const [me, setMe] = useState<string | null>(null)
+  // The tab the user picked; the list on screen is `list` (the picked one, once it loaded).
+  const location = useLocation()
+  const routeState = location.state as ShoppingRouteState | null
+  const [selected, setSelected] = useState<string | null>(() => routeState?.listId ?? activeList()?.id ?? null)
+  const [listId, setListId] = useState<string | null>(null)
+  // The "new list" / "rename" sheet.
+  const [nameSheet, setNameSheet] = useState<{ mode: 'new' | 'rename'; value: string } | null>(null)
   const [people, setPeople] = useState<Map<string, string>>(new Map())
   const [mode, setMode] = useState<GroupMode>(initialMode)
   // The share sheet: one "שיתוף" button, then invite (owner) or plain text.
   const [shareOpen, setShareOpen] = useState(false)
-  const [inviteToken, setInviteToken] = useState<string | null>(null)
+  const [invite, setInvite] = useState<{ listId: string; token: string } | null>(null)
   const [askName, setAskName] = useState(false)
   const [nameDraft, setNameDraft] = useState('')
   const [loadError, setLoadError] = useState(false)
   const [draft, setDraft] = useState('')
   const [adding, setAdding] = useState(false)
-  const location = useLocation()
   const navigate = useNavigate()
   // A message from the join/copy screen starts as the toast.
-  const notice = (location.state as ShoppingRouteState | null)?.notice
+  const notice = routeState?.notice
   const [toast, setToast] = useState<Toast | null>(notice ? { text: notice } : null)
   const toastTimer = useRef<number | undefined>(undefined)
 
@@ -133,24 +149,40 @@ export default function Shopping() {
   const reload = () => setReloadKey((k) => k + 1)
   useEffect(() => {
     let cancelled = false
-    listContext()
-      .then(async (c) => {
-        const shared = c.isMember || c.memberCount > 0
-        const [list, names] = await Promise.all([
-          listItemsWithRecipe(c.ownerId),
-          shared ? listPeople(c.ownerId).catch(() => new Map<string, string>()) : Promise.resolve(new Map<string, string>()),
+    Promise.all([myLists(), myId()])
+      .then(async ([all, myUserId]) => {
+        const current = all.find((l) => l.id === selected) ?? all[0]
+        if (!current) throw new Error('no list')
+        const shared = !current.is_owner || current.member_count > 0
+        const [rows, names] = await Promise.all([
+          listItemsWithRecipe(current.id),
+          shared ? listPeople(current.id).catch(() => new Map<string, string>()) : Promise.resolve(new Map<string, string>()),
         ])
         if (cancelled) return
-        setCtx(c)
+        rememberActiveList(current.id, listTitle(current))
+        setMe(myUserId)
+        setLists(all)
+        setListId(current.id)
         setPeople(names)
-        setItems(list.filter((i) => !hidden.current.has(i.id)))
+        setItems(rows.filter((i) => !hidden.current.has(i.id)))
         setLoadError(false)
       })
       .catch(() => !cancelled && setLoadError(true))
     return () => {
       cancelled = true
     }
-  }, [online, reloadKey])
+  }, [online, reloadKey, selected])
+
+  const list = lists?.find((l) => l.id === listId) ?? null
+  // The list behind the picked tab is still loading (its items are not on screen yet).
+  const switching = !!list && !!selected && selected !== list.id && !!lists?.some((l) => l.id === selected)
+
+  function pick(id: string) {
+    if (id === listId && !switching) return
+    commitPending()
+    setToast(null)
+    setSelected(id)
+  }
 
   // Show the join/copy message once: hide it after a while and drop it from history.
   useEffect(() => {
@@ -165,11 +197,10 @@ export default function Shopping() {
   useEffect(() => {
     itemIds.current = new Set((items ?? []).map((i) => i.id))
   }, [items])
-  const ownerId = ctx?.ownerId
   useEffect(() => {
-    if (!ownerId || !online) return
+    if (!listId || !online) return
     let timer: number | undefined
-    const unsubscribe = subscribeToList(ownerId, (deletedId) => {
+    const unsubscribe = subscribeToList(listId, (deletedId) => {
       if (deletedId !== undefined && !itemIds.current.has(deletedId)) return
       window.clearTimeout(timer)
       timer = window.setTimeout(reload, 300)
@@ -182,7 +213,7 @@ export default function Shopping() {
       unsubscribe()
       document.removeEventListener('visibilitychange', onVisible)
     }
-  }, [ownerId, online])
+  }, [listId, online])
 
   const groups = useMemo(() => groupLines(items ?? [], mode), [items, mode])
   const checkedCount = items?.filter((i) => i.checked).length ?? 0
@@ -190,7 +221,7 @@ export default function Shopping() {
     () => groups.reduce((n, g) => n + g.lines.filter((l) => !l.checked).length, 0),
     [groups],
   )
-  const sharedList = !!ctx && (ctx.isMember || ctx.memberCount > 0)
+  const sharedList = !!list && (!list.is_owner || list.member_count > 0)
 
   function changeMode(m: GroupMode) {
     setMode(m)
@@ -227,7 +258,8 @@ export default function Shopping() {
     if (texts.length === 0 || adding) return
     setAdding(true)
     try {
-      const created = await addItems(texts)
+      if (!listId) return
+      const created = await addItems(texts, null, listId)
       setItems((list) => [...(list ?? []), ...created.map((c) => ({ ...c, recipe_title: null }))])
       setDraft('')
     } catch {
@@ -245,25 +277,30 @@ export default function Shopping() {
     setAskName(!cachedName())
     setNameDraft(cachedName())
     setShareOpen(true)
-    if (!ctx || ctx.isMember || inviteToken) return
-    createListShare()
-      .then((s) => setInviteToken(s.token))
+    if (!list || !list.is_owner || invite?.listId === list.id) return
+    const forList = list.id
+    createListShare(forList)
+      .then((share) => setInvite({ listId: forList, token: share.token }))
       .catch(() => {
         setShareOpen(false)
         failed()
       })
   }
 
+  const inviteToken = invite && invite.listId === list?.id ? invite.token : null
+
   /** Owner: send a link that lets someone join this list or copy it. */
-  async function invite() {
-    if (!inviteToken) return
+  async function sendInvite() {
+    if (!inviteToken || !list) return
     setShareOpen(false)
     if (askName && nameDraft.trim()) void setMyName(nameDraft).catch(() => {})
     const url = listShareLink(inviteToken)
-    const text = 'הצטרפו לרשימת הקניות שלי באפליקציית "מתכונים":'
+    const text = list.is_default
+      ? 'הצטרפו לרשימת הקניות שלי באפליקציית "מתכונים":'
+      : `הצטרפו לרשימת הקניות "${list.name}" באפליקציית "מתכונים":`
     if (navigator.share) {
       try {
-        await navigator.share({ title: 'רשימת קניות משותפת', text, url })
+        await navigator.share({ title: listTitle(list), text, url })
         return
       } catch (err) {
         if ((err as Error).name === 'AbortError') return
@@ -298,10 +335,11 @@ export default function Shopping() {
   }
 
   async function stopSharing() {
-    if (!window.confirm('להפסיק לשתף? הקישור יפסיק לעבוד, ומי שהצטרף יחזור לרשימה שלו.')) return
+    if (!list) return
+    if (!window.confirm('להפסיק לשתף את הרשימה? הקישור יפסיק לעבוד, והרשימה תיעלם אצל מי שהצטרף.')) return
     try {
-      await stopSharingList()
-      setInviteToken(null)
+      await stopSharingList(list.id)
+      setInvite(null)
       say('השיתוף הופסק')
       reload()
     } catch {
@@ -310,11 +348,50 @@ export default function Shopping() {
   }
 
   async function leave() {
-    if (!window.confirm('לעזוב את הרשימה המשותפת? תחזרו לרשימה שלכם, והרשימה המשותפת תישאר אצל מי ששיתף.')) return
+    if (!list) return
+    if (!window.confirm(`לעזוב את "${listTitle(list)}"? הרשימה תיעלם אצלכם ותישאר אצל מי ששיתף.`)) return
     try {
-      await leaveSharedList()
-      say('חזרתם לרשימה שלכם')
+      await leaveSharedList(list.id)
+      say('עזבתם את הרשימה')
+      setSelected(null)
       reload()
+    } catch {
+      failed()
+    }
+  }
+
+  async function removeList() {
+    if (!list || !list.is_owner || list.is_default) return
+    const others = list.member_count > 0 ? ' היא תימחק גם אצל מי שהצטרף.' : ''
+    if (!window.confirm(`למחוק את "${list.name}" וכל מה שבה? אי אפשר לבטל את זה.${others}`)) return
+    try {
+      commitPending()
+      await deleteList(list.id)
+      say('הרשימה נמחקה')
+      setSelected(null)
+      reload()
+    } catch {
+      failed()
+    }
+  }
+
+  async function saveName(e: FormEvent) {
+    e.preventDefault()
+    if (!nameSheet) return
+    const name = nameSheet.value.trim()
+    if (!name) return
+    try {
+      if (nameSheet.mode === 'new') {
+        const created = await createList(name)
+        setNameSheet(null)
+        commitPending()
+        setSelected(created.id)
+        reload()
+      } else if (list) {
+        await renameList(list.id, name)
+        setNameSheet(null)
+        reload()
+      }
     } catch {
       failed()
     }
@@ -322,7 +399,7 @@ export default function Shopping() {
 
   /** Names of the other people who added this line (shared lists only). */
   const addersOf = (line: ShoppingLine) =>
-    sharedList ? line.addedBy.filter((id) => id !== ctx?.me).map((id) => people.get(id) ?? 'מישהו אחר') : []
+    sharedList ? line.addedBy.filter((id) => id !== me).map((id) => people.get(id) ?? 'מישהו אחר') : []
 
   return (
     <div className="flex flex-col gap-4">
@@ -336,7 +413,7 @@ export default function Shopping() {
           )}
           <button
             onClick={openShare}
-            disabled={!ctx || !online}
+            disabled={!list || !online}
             className="min-h-11 rounded-full border border-brand-700 bg-white px-4 font-semibold text-brand-700 disabled:opacity-40"
           >
             📤 שיתוף
@@ -344,23 +421,54 @@ export default function Shopping() {
         </div>
       </header>
 
-      {ctx?.isMember && (
+      {lists && (
+        <div className="-mx-4 flex gap-2 overflow-x-auto px-4 pb-1" role="tablist" aria-label="הרשימות שלי">
+          {lists.map((l) => {
+            const on = l.id === (switching ? selected : listId)
+            const open = l.id === listId && items ? leftCount : l.open_count
+            return (
+              <button
+                key={l.id}
+                role="tab"
+                aria-selected={on}
+                onClick={() => pick(l.id)}
+                className={`flex min-h-11 shrink-0 items-center gap-1.5 rounded-full px-4 font-semibold ${on ? 'bg-brand-700 text-white' : 'border border-stone-300 bg-white text-stone-700'}`}
+              >
+                {(!l.is_owner || l.member_count > 0) && <span aria-label="משותפת">👥</span>}
+                <span className="max-w-40 truncate">{listTitle(l)}</span>
+                {open > 0 && (
+                  <span className={`rounded-full px-1.5 text-xs ${on ? 'bg-white/25' : 'bg-stone-200'}`}>{open}</span>
+                )}
+              </button>
+            )
+          })}
+          <button
+            onClick={() => setNameSheet({ mode: 'new', value: '' })}
+            disabled={!online}
+            className="min-h-11 shrink-0 rounded-full border border-dashed border-brand-700 px-4 font-semibold text-brand-700 disabled:opacity-40"
+          >
+            ＋ רשימה חדשה
+          </button>
+        </div>
+      )}
+
+      {list && !switching && !list.is_owner && (
         <div className="flex flex-col gap-2 rounded-2xl bg-brand-100 p-4 text-brand-900">
-          <p className="font-semibold">👥 רשימה משותפת</p>
+          <p className="font-semibold">👥 {list.owner_name ? `רשימה ש${list.owner_name} שיתפו איתכם` : 'רשימה ששיתפו איתכם'}</p>
           <p className="text-sm">כל מה שמוסיפים, מוחקים או מסמנים כאן מופיע מיד אצל כל מי שברשימה.</p>
           <button
             onClick={leave}
             className="min-h-11 self-start rounded-xl border border-brand-700 bg-white px-4 font-semibold text-brand-700"
           >
-            עזיבה וחזרה לרשימה שלי
+            עזיבת הרשימה
           </button>
         </div>
       )}
 
-      {ctx && !ctx.isMember && ctx.memberCount > 0 && (
+      {list && !switching && list.is_owner && list.member_count > 0 && (
         <div className="flex flex-col gap-2 rounded-2xl bg-brand-100 p-4 text-brand-900">
           <p className="font-semibold">
-            👥 {ctx.memberCount === 1 ? 'עוד אדם אחד מחובר לרשימה' : `עוד ${ctx.memberCount} אנשים מחוברים לרשימה`}
+            👥 {list.member_count === 1 ? 'עוד אדם אחד מחובר לרשימה' : `עוד ${list.member_count} אנשים מחוברים לרשימה`}
           </p>
           <p className="text-sm">כל שינוי מופיע מיד אצל כולם.</p>
           <button
@@ -368,6 +476,25 @@ export default function Shopping() {
             className="min-h-11 self-start rounded-xl border border-brand-700 bg-white px-4 font-semibold text-brand-700"
           >
             הפסקת שיתוף
+          </button>
+        </div>
+      )}
+
+      {list && !switching && list.is_owner && !list.is_default && (
+        <div className="flex gap-2">
+          <button
+            onClick={() => setNameSheet({ mode: 'rename', value: list.name })}
+            disabled={!online}
+            className="min-h-11 rounded-xl border border-stone-300 bg-white px-4 font-semibold text-stone-700 disabled:opacity-40"
+          >
+            ✏️ שינוי שם
+          </button>
+          <button
+            onClick={removeList}
+            disabled={!online}
+            className="min-h-11 rounded-xl border border-stone-300 bg-white px-4 font-semibold text-red-700 disabled:opacity-40"
+          >
+            🗑️ מחיקת הרשימה
           </button>
         </div>
       )}
@@ -387,14 +514,14 @@ export default function Shopping() {
         />
         <button
           type="submit"
-          disabled={!draft.trim() || adding}
+          disabled={!draft.trim() || adding || !list || switching}
           className="min-h-12 shrink-0 rounded-xl bg-brand-700 px-5 text-lg font-semibold text-white disabled:opacity-40"
         >
           הוסף
         </button>
       </form>
 
-      {items === null && !loadError && <p className="py-8 text-center text-stone-500">טוען…</p>}
+      {(switching || (items === null && !loadError)) && <p className="py-8 text-center text-stone-500">טוען…</p>}
 
       {items === null && loadError && (
         <div className="rounded-xl bg-white p-6 text-center">
@@ -405,7 +532,7 @@ export default function Shopping() {
         </div>
       )}
 
-      {items !== null && items.length === 0 && (
+      {!switching && items !== null && items.length === 0 && (
         <div className="flex flex-col items-center gap-2 rounded-2xl bg-white px-6 py-10 text-center">
           <span className="text-5xl" aria-hidden>
             🛒
@@ -421,7 +548,7 @@ export default function Shopping() {
         </div>
       )}
 
-      {items !== null && items.length > 0 && (
+      {!switching && items !== null && items.length > 0 && (
         <>
           <div className="flex rounded-xl bg-stone-200/70 p-1" role="radiogroup" aria-label="סידור הרשימה">
             {(
@@ -495,9 +622,9 @@ export default function Shopping() {
             style={{ paddingBottom: 'calc(1rem + env(safe-area-inset-bottom))' }}
           >
             <h2 id="share-title" className="text-lg font-bold">
-              שיתוף הרשימה
+              שיתוף {list ? `"${listTitle(list)}"` : 'הרשימה'}
             </h2>
-            {ctx?.isMember ? (
+            {list && !list.is_owner ? (
               <p className="rounded-xl bg-stone-100 px-4 py-3 text-sm text-stone-600">
                 רק מי שיצר את הרשימה המשותפת יכול להזמין אליה אנשים נוספים.
               </p>
@@ -516,7 +643,7 @@ export default function Shopping() {
                   </label>
                 )}
                 <button
-                  onClick={invite}
+                  onClick={sendInvite}
                   disabled={!inviteToken}
                   className="flex min-h-16 flex-col items-start gap-1 rounded-2xl bg-brand-700 px-5 py-3 text-start text-white disabled:opacity-60"
                 >
@@ -541,6 +668,51 @@ export default function Shopping() {
               ביטול
             </button>
           </div>
+        </div>
+      )}
+
+      {nameSheet && (
+        <div className="fixed inset-0 z-30 flex items-end bg-black/40" onClick={() => setNameSheet(null)}>
+          <form
+            role="dialog"
+            aria-modal="true"
+            aria-labelledby="list-name-title"
+            onSubmit={saveName}
+            onClick={(e) => e.stopPropagation()}
+            className="mx-auto flex w-full max-w-md flex-col gap-3 rounded-t-3xl bg-white p-4"
+            style={{ paddingBottom: 'calc(1rem + env(safe-area-inset-bottom))' }}
+          >
+            <h2 id="list-name-title" className="text-lg font-bold">
+              {nameSheet.mode === 'new' ? 'רשימה חדשה' : 'שינוי שם הרשימה'}
+            </h2>
+            {nameSheet.mode === 'new' && (
+              <p className="text-sm text-stone-600">
+                למשל רשימה לבית, לעבודה או לארוחה מיוחדת. אחרי שתיצרו אותה אפשר לשתף אותה דרך "📤 שיתוף".
+              </p>
+            )}
+            <label className="flex flex-col gap-1 text-sm text-stone-600">
+              שם הרשימה
+              <input
+                value={nameSheet.value}
+                onChange={(e) => setNameSheet({ ...nameSheet, value: e.target.value })}
+                maxLength={MAX_LIST_NAME}
+                placeholder="למשל: בית"
+                autoFocus
+                enterKeyHint="done"
+                className="min-h-11 rounded-xl border border-stone-300 px-3 text-base text-stone-900"
+              />
+            </label>
+            <button
+              type="submit"
+              disabled={!nameSheet.value.trim()}
+              className="min-h-12 rounded-xl bg-brand-700 text-lg font-semibold text-white disabled:opacity-40"
+            >
+              {nameSheet.mode === 'new' ? 'יצירת הרשימה' : 'שמירה'}
+            </button>
+            <button type="button" onClick={() => setNameSheet(null)} className="min-h-11 rounded-xl font-semibold text-stone-600">
+              ביטול
+            </button>
+          </form>
         </div>
       )}
 

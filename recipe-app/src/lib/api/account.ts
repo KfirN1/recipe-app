@@ -128,6 +128,7 @@ export async function deleteAllData(userId: string): Promise<void> {
   unwrap(await supabase.from('profiles').delete().eq('user_id', userId))
   try {
     localStorage.removeItem('my-name')
+    localStorage.removeItem('shopping-list')
   } catch {
     /* private mode */
   }

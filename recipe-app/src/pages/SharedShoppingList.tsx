@@ -1,16 +1,18 @@
 import { useEffect, useState } from 'react'
 import { Link, useNavigate, useParams } from 'react-router-dom'
 import {
+  activeList,
   copySharedList,
   getSharedList,
   joinSharedList,
+  listTitle,
   ListShareNotFoundError,
 } from '../lib/api/shopping'
 import type { SharedShoppingList as SharedList, ShoppingRouteState } from '../lib/types'
 import OpenInAppNotice from '../components/OpenInAppNotice'
 
-// #/l/:token: someone shared their shopping list. Join it (one live list for the household)
-// or copy the open items into my own list.
+// #/l/:token: someone shared a shopping list. Join it (it appears as another tab on the
+// Shopping page, shared live) or copy the open items into the list I use now.
 
 type State =
   | { kind: 'loading' }
@@ -42,8 +44,8 @@ export default function SharedShoppingList() {
     }
   }, [token, key])
 
-  function done(notice: string) {
-    const state: ShoppingRouteState = { notice }
+  function done(notice: string, listId?: string) {
+    const state: ShoppingRouteState = { notice, listId }
     navigate('/shopping', { replace: true, state })
   }
 
@@ -51,8 +53,8 @@ export default function SharedShoppingList() {
     setBusy('join')
     setActionError(null)
     try {
-      await joinSharedList(token)
-      done('הצטרפתם לרשימה המשותפת. כל שינוי יופיע מיד אצל כולם.')
+      const listId = await joinSharedList(token)
+      done('הרשימה נוספה לרשימות שלכם. כל שינוי יופיע מיד אצל כולם.', listId)
     } catch (e) {
       setActionError((e as Error).message)
       setBusy(null)
@@ -63,8 +65,10 @@ export default function SharedShoppingList() {
     setBusy('copy')
     setActionError(null)
     try {
-      const n = await copySharedList(token)
-      done(n === 0 ? 'לא היו פריטים פתוחים להעתקה.' : n === 1 ? 'פריט אחד נוסף לרשימה שלכם.' : `${n} פריטים נוספו לרשימה שלכם.`)
+      const target = activeList()
+      const n = await copySharedList(token, target?.id)
+      const to = target?.title ? `ל"${target.title}"` : 'לרשימה שלכם'
+      done(n === 0 ? 'לא היו פריטים פתוחים להעתקה.' : n === 1 ? `פריט אחד נוסף ${to}.` : `${n} פריטים נוספו ${to}.`)
     } catch (e) {
       setActionError((e as Error).message)
       setBusy(null)
@@ -109,13 +113,14 @@ export default function SharedShoppingList() {
           🛒
         </p>
         <p className="text-lg text-stone-700">
-          {list.is_owner ? 'זה הקישור לרשימה שלכם. שלחו אותו למי שתרצו.' : 'אתם כבר ברשימה המשותפת הזו.'}
+          {list.is_owner ? 'זה הקישור לרשימה שלכם. שלחו אותו למי שתרצו.' : 'הרשימה הזו כבר נמצאת אצלכם.'}
         </p>
         <Link
           to="/shopping"
+          state={{ listId: list.list_id } satisfies ShoppingRouteState}
           className="min-h-12 content-center rounded-full bg-brand-700 px-6 text-lg font-semibold text-white"
         >
-          לרשימת הקניות
+          לרשימה
         </Link>
       </div>
     )
@@ -124,7 +129,10 @@ export default function SharedShoppingList() {
   return (
     <article className="flex flex-col gap-5">
       <header>
-        <h1 className="text-2xl font-bold">שיתפו איתך רשימת קניות</h1>
+        <h1 className="text-2xl font-bold">
+          {list.owner_name ? `${list.owner_name} שיתפו איתכם רשימת קניות` : 'שיתפו איתכם רשימת קניות'}
+        </h1>
+        {!list.is_default && <p className="mt-1 text-lg font-semibold text-brand-900">"{listTitle({ ...list, is_owner: false })}"</p>}
         <p className="mt-1 text-stone-600">
           {open.length === 0 ? 'אין בה כרגע פריטים פתוחים.' : `${open.length} פריטים לקנות`}
           {bought > 0 && ` · ${bought} כבר נקנו`}
@@ -154,8 +162,7 @@ export default function SharedShoppingList() {
         >
           <span className="text-lg font-semibold">{busy === 'join' ? 'מצטרפים…' : '👥 הצטרפות לרשימה'}</span>
           <span className="text-sm text-white/90">
-            רשימה אחת לכולם: מה שמוסיפים, מוחקים או מסמנים מופיע מיד אצל כולם. גם "הוסף לרשימת הקניות" ממתכון יגיע
-            אליה.
+            הרשימה תופיע אצלכם ליד הרשימות שלכם. מה שמוסיפים, מוחקים או מסמנים בה מופיע מיד אצל כולם.
           </span>
         </button>
         <button
@@ -166,7 +173,7 @@ export default function SharedShoppingList() {
         >
           <span className="text-lg font-semibold">{busy === 'copy' ? 'מעתיקים…' : '📋 העתקה לרשימה שלי'}</span>
           <span className="text-sm text-stone-600">
-            הפריטים שעוד לא נקנו יתווספו לרשימה שלכם. אחרי זה כל רשימה נפרדת.
+            הפריטים שעוד לא נקנו יתווספו לרשימה שפתחתם לאחרונה. אחרי זה כל רשימה נפרדת.
           </span>
         </button>
       </div>

@@ -1,52 +1,101 @@
 import { supabase, unwrap } from '../supabase'
-import type { Ingredient, SharedShoppingList, ShoppingItem, ShoppingListContext, ShoppingShare } from '../types'
+import type { Ingredient, SharedShoppingList, ShoppingItem, ShoppingList, ShoppingShare } from '../types'
 
-// Every user has one list: the shopping_items rows with their user_id. They can share it by
-// link; whoever joins (shopping_members) sees and edits the owner's rows instead of their own.
-// RLS lets owners and members in (migration 20261215160000_shared_shopping_list.sql).
+// A user can use several lists at once: their default list ("הרשימה שלי"), lists they opened,
+// and lists others shared with them (shopping_list_members). Each list has its own invite link.
+// RLS lets owners and members in (migration 20261217000000_shopping_lists.sql).
 
-async function myId(): Promise<string> {
+export async function myId(): Promise<string> {
   const { data } = await supabase.auth.getSession()
   const id = data.session?.user.id
   if (!id) throw new Error('not signed in')
   return id
 }
 
-/** The user_id of the list I use now: the owner of the shared list I joined, or me. */
-async function activeOwner(me: string): Promise<string> {
+export const MAX_LIST_NAME = 40
+
+/** The name a list shows on its tab. */
+export function listTitle(l: Pick<ShoppingList, 'name' | 'is_default' | 'is_owner' | 'owner_name'>): string {
+  if (!l.is_default) return l.name
+  if (l.is_owner) return 'הרשימה שלי'
+  return l.owner_name ? `הרשימה של ${l.owner_name}` : 'רשימה משותפת'
+}
+
+/** Every list I can use: my default list first, then lists I opened, then lists I joined. */
+export async function myLists(): Promise<ShoppingList[]> {
+  const { data, error } = await supabase.rpc('my_shopping_lists')
+  if (error) throw new Error(error.message)
+  return (data ?? []) as ShoppingList[]
+}
+
+export async function createList(name: string): Promise<ShoppingList> {
+  const clean = name.trim().replace(/\s+/g, ' ').slice(0, MAX_LIST_NAME)
   const row = unwrap(
-    await supabase.from('shopping_members').select('owner_id').eq('member_id', me).maybeSingle(),
-  ) as { owner_id: string } | null
-  return row?.owner_id ?? me
+    await supabase.from('shopping_lists').insert({ name: clean }).select().single(),
+  ) as Omit<ShoppingList, 'is_owner' | 'owner_name' | 'member_count' | 'open_count'>
+  return { ...row, is_owner: true, owner_name: null, member_count: 0, open_count: 0 }
 }
 
-/** Which list the Shopping page shows, and how many people joined my own list. */
-export async function listContext(): Promise<ShoppingListContext> {
-  const me = await myId()
-  const [ownerId, members] = await Promise.all([
-    activeOwner(me),
-    supabase.from('shopping_members').select('member_id', { count: 'exact', head: true }).eq('owner_id', me),
-  ])
-  if (members.error) throw new Error(members.error.message)
-  return { me, ownerId, isMember: ownerId !== me, memberCount: members.count ?? 0 }
+export async function renameList(id: string, name: string): Promise<void> {
+  const clean = name.trim().replace(/\s+/g, ' ').slice(0, MAX_LIST_NAME)
+  unwrap(await supabase.from('shopping_lists').update({ name: clean }).eq('id', id))
 }
 
-/** My own rows only (backup / export), even while I use a shared list. */
+/** Deletes one of my lists (not the default one) with its items, link and members. */
+export async function deleteList(id: string): Promise<void> {
+  unwrap(await supabase.from('shopping_lists').delete().eq('id', id))
+}
+
+// ── the list I use now: the tab opened last, also where "הוסף לרשימת הקניות" goes ──
+
+const ACTIVE_KEY = 'shopping-list'
+
+export function activeList(): { id: string; title: string } | null {
+  try {
+    const v = JSON.parse(localStorage.getItem(ACTIVE_KEY) ?? 'null') as { id?: unknown; title?: unknown } | null
+    return v && typeof v.id === 'string' ? { id: v.id, title: typeof v.title === 'string' ? v.title : '' } : null
+  } catch {
+    return null
+  }
+}
+
+export function rememberActiveList(id: string | null, title = ''): void {
+  try {
+    if (id) localStorage.setItem(ACTIVE_KEY, JSON.stringify({ id, title }))
+    else localStorage.removeItem(ACTIVE_KEY)
+  } catch {
+    /* private mode */
+  }
+}
+
+/** My own rows only (backup / export): the items on the lists I own. */
 export async function listItems(): Promise<ShoppingItem[]> {
   const me = await myId()
   return unwrap(await supabase.from('shopping_items').select('*').eq('user_id', me).order('created_at'))
 }
 
 /**
- * Adds to the list I use now (a shared list I joined, or my own).
+ * Adds items to a list: the one given, else the list I use now, else my default list.
  * Used by RecipeView, cook mode and the Shopping page.
  */
-export async function addItems(texts: string[], recipeId: string | null = null): Promise<ShoppingItem[]> {
+export async function addItems(
+  texts: string[],
+  recipeId: string | null = null,
+  listId?: string,
+): Promise<ShoppingItem[]> {
   const cleaned = texts.map((text) => text.trim()).filter(Boolean)
   if (cleaned.length === 0) return []
-  const owner = await activeOwner(await myId())
-  const rows = cleaned.map((text) => ({ text, recipe_id: recipeId, user_id: owner }))
-  return unwrap(await supabase.from('shopping_items').insert(rows).select())
+  const target = listId ?? activeList()?.id
+  const rows = (list: string | undefined) =>
+    cleaned.map((text) => ({ text, recipe_id: recipeId, ...(list ? { list_id: list } : {}) }))
+  const { data, error } = await supabase.from('shopping_items').insert(rows(target)).select()
+  if (!error) return data as ShoppingItem[]
+  // The remembered list is gone (deleted, or I was removed): fall back to my default list.
+  if (target && !listId) {
+    rememberActiveList(null)
+    return unwrap(await supabase.from('shopping_items').insert(rows(undefined)).select())
+  }
+  throw new Error(error.message)
 }
 
 export const ingredientText = (i: Ingredient) => (i.amount ? `${i.amount} ${i.name}` : i.name)
@@ -73,22 +122,17 @@ export async function deleteItems(ids: string[]): Promise<void> {
   unwrap(await supabase.from('shopping_items').delete().in('id', ids))
 }
 
-/** Deletes the checked items of one list (RLS would also allow the other list I can see). */
-export async function clearChecked(ownerId: string): Promise<void> {
-  unwrap(await supabase.from('shopping_items').delete().eq('user_id', ownerId).eq('checked', true))
-}
-
 /** A shopping item plus the title of the recipe it came from (null for manual items or a deleted recipe). */
 export type ShoppingItemWithRecipe = ShoppingItem & { recipe_title: string | null }
 
 /**
- * The Shopping page list: items with their recipe title, through the recipe_id foreign key.
+ * One list's items with their recipe title, through the recipe_id foreign key.
  * On a shared list, an item someone else added from their own recipe comes back without the
  * recipe (RLS hides other people's recipes), so it shows under "כללי" instead of a dead link.
  */
-export async function listItemsWithRecipe(ownerId: string): Promise<ShoppingItemWithRecipe[]> {
+export async function listItemsWithRecipe(listId: string): Promise<ShoppingItemWithRecipe[]> {
   const rows = unwrap(
-    await supabase.from('shopping_items').select('*, recipes(title)').eq('user_id', ownerId).order('created_at'),
+    await supabase.from('shopping_items').select('*, recipes(title)').eq('list_id', listId).order('created_at'),
   ) as unknown as (ShoppingItem & { recipes: { title: string } | null })[]
   return rows.map(({ recipes, ...item }) => ({
     ...item,
@@ -103,10 +147,10 @@ export async function listItemsWithRecipe(ownerId: string): Promise<ShoppingItem
  * cannot be filtered and carry only the row id, so the caller decides if the id is theirs.
  * Returns the unsubscribe function.
  */
-export function subscribeToList(ownerId: string, onChange: (deletedId?: string) => void): () => void {
-  const filter = `user_id=eq.${ownerId}`
+export function subscribeToList(listId: string, onChange: (deletedId?: string) => void): () => void {
+  const filter = `list_id=eq.${listId}`
   const channel = supabase
-    .channel(`shopping-${ownerId}-${crypto.randomUUID()}`)
+    .channel(`shopping-${listId}-${crypto.randomUUID()}`)
     .on('postgres_changes', { event: 'INSERT', schema: 'public', table: 'shopping_items', filter }, () => onChange())
     .on('postgres_changes', { event: 'UPDATE', schema: 'public', table: 'shopping_items', filter }, () => onChange())
     .on('postgres_changes', { event: 'DELETE', schema: 'public', table: 'shopping_items' }, (p) =>
@@ -118,15 +162,14 @@ export function subscribeToList(ownerId: string, onChange: (deletedId?: string) 
   }
 }
 
-// ───────────── sharing my list ─────────────
+// ───────────── sharing one of my lists ─────────────
 
-export async function getActiveListShare(): Promise<ShoppingShare | null> {
-  const me = await myId()
+export async function getActiveListShare(listId: string): Promise<ShoppingShare | null> {
   const rows = unwrap(
     await supabase
       .from('shopping_shares')
       .select('*')
-      .eq('owner_id', me)
+      .eq('list_id', listId)
       .is('revoked_at', null)
       .order('created_at', { ascending: false })
       .limit(1),
@@ -134,37 +177,39 @@ export async function getActiveListShare(): Promise<ShoppingShare | null> {
   return rows[0] ?? null
 }
 
-/** Creates (or returns the active) link to my list. */
-export async function createListShare(): Promise<ShoppingShare> {
-  const active = await getActiveListShare()
+/** Creates (or returns the active) link to one of my lists. */
+export async function createListShare(listId: string): Promise<ShoppingShare> {
+  const active = await getActiveListShare(listId)
   if (active) return active
-  return unwrap(await supabase.from('shopping_shares').insert({}).select().single()) as ShoppingShare
+  return unwrap(await supabase.from('shopping_shares').insert({ list_id: listId }).select().single()) as ShoppingShare
 }
 
-/** Stops sharing my list: the link stops working and everyone who joined goes back to their own list. */
-export async function stopSharingList(): Promise<void> {
-  const me = await myId()
+/** Stops sharing a list: its link stops working and everyone who joined loses it. */
+export async function stopSharingList(listId: string): Promise<void> {
   unwrap(
     await supabase
       .from('shopping_shares')
       .update({ revoked_at: new Date().toISOString() })
-      .eq('owner_id', me)
+      .eq('list_id', listId)
       .is('revoked_at', null),
   )
-  unwrap(await supabase.from('shopping_members').delete().eq('owner_id', me))
+  unwrap(await supabase.from('shopping_list_members').delete().eq('list_id', listId))
 }
 
-/** Leaves the shared list I joined; the app goes back to my own list. */
-export async function leaveSharedList(): Promise<void> {
+/** Leaves a list someone shared with me; it stays with them. */
+export async function leaveSharedList(listId: string): Promise<void> {
   const me = await myId()
-  unwrap(await supabase.from('shopping_members').delete().eq('member_id', me))
+  unwrap(await supabase.from('shopping_list_members').delete().eq('list_id', listId).eq('member_id', me))
 }
 
 /** Deletes my shares and memberships (both directions). Used by "delete everything". */
 export async function deleteSharing(): Promise<void> {
   const me = await myId()
-  unwrap(await supabase.from('shopping_members').delete().or(`member_id.eq.${me},owner_id.eq.${me}`))
+  // RLS limits this to rows I may delete: my memberships and the members of my lists.
+  unwrap(await supabase.from('shopping_list_members').delete().not('list_id', 'is', null))
   unwrap(await supabase.from('shopping_shares').delete().eq('owner_id', me))
+  // My extra lists go too (the default list stays, empty).
+  unwrap(await supabase.from('shopping_lists').delete().eq('owner_id', me).eq('is_default', false))
 }
 
 export const listShareLink = (token: string) => `${location.origin}${import.meta.env.BASE_URL}#/l/${token}`
@@ -190,15 +235,25 @@ export async function getSharedList(token: string): Promise<SharedShoppingList> 
   return data as SharedShoppingList
 }
 
-/** Household: from now on this phone shows and fills the owner's list. */
-export async function joinSharedList(token: string): Promise<void> {
-  const { error } = await supabase.rpc('join_shopping_list', { share_token: token })
+/** Joins the list behind a link; it appears next to my other lists. Returns the list id. */
+export async function joinSharedList(token: string): Promise<string> {
+  const { data, error } = await supabase.rpc('join_shopping_list', { share_token: token })
   if (error) throw rpcError(error)
+  return data as string
 }
 
-/** Personal copy: adds the open items to the list I use now. Returns how many were added. */
-export async function copySharedList(token: string): Promise<number> {
-  const { data, error } = await supabase.rpc('copy_shared_shopping_list', { share_token: token })
+/** Personal copy: adds the open items to one of my lists (default: my default list). Returns how many were added. */
+export async function copySharedList(token: string, targetListId?: string): Promise<number> {
+  const { data, error } = await supabase.rpc('copy_shared_shopping_list', {
+    share_token: token,
+    target_list: targetListId ?? null,
+  })
   if (error) throw rpcError(error)
   return (data as number | null) ?? 0
+}
+
+/** Where addItems just put the items, for the toast: "לרשימת הקניות", or the list's name. */
+export function addedToLabel(): string {
+  const title = activeList()?.title
+  return title && title !== 'הרשימה שלי' ? `ל"${title}"` : 'לרשימת הקניות'
 }
