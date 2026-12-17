@@ -15,3 +15,10 @@ export const chip = (active: boolean) =>
   `inline-flex min-h-11 shrink-0 items-center rounded-full border px-4 text-sm whitespace-nowrap ${
     active ? 'border-brand-700 bg-brand-700 text-white' : 'border-stone-300 bg-white text-stone-700'
   }`
+/** A chip for one of my folders (orange, so folders stand apart from categories). */
+export const folderChip = (active: boolean) =>
+  `inline-flex min-h-11 shrink-0 items-center gap-1 rounded-full border px-4 text-sm whitespace-nowrap ${
+    active ? 'border-orange-600 bg-orange-600 text-white' : 'border-orange-300 bg-orange-50 text-orange-800'
+  }`
+export const addChip =
+  'inline-flex min-h-11 shrink-0 items-center rounded-full border border-dashed border-brand-500 bg-white px-4 text-sm whitespace-nowrap text-brand-700'

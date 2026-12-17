@@ -1,17 +1,18 @@
 import { describe, expect, it } from 'vitest'
 import { allTags, emptyFilter, filterRecipes, normalize, searchText } from './filter'
 
-const r = (title: string, extra: Partial<{ tags: string[]; category: string | null; is_favorite: boolean; ing: string[] }> = {}) => ({
+const r = (title: string, extra: Partial<{ tags: string[]; category: string | null; is_favorite: boolean; ing: string[]; folders: string[] }> = {}) => ({
   title,
   tags: extra.tags ?? [],
-  category: extra.category ?? null,
+  categories: extra.category ? [extra.category] : [],
+  folder_ids: extra.folders ?? [],
   is_favorite: extra.is_favorite ?? false,
   ingredients: (extra.ing ?? []).map((name) => ({ name })),
 })
 
 const shakshuka = r('שקשוקה', { tags: ['מהיר'], category: 'ארוחת בוקר', ing: ['ביצים', 'עגבניות'], is_favorite: true })
 const pasta = r('Pasta Pomodoro', { tags: ['איטלקי', 'מהיר'], category: 'עיקריות', ing: ['פסטה', 'עגבניות'] })
-const cake = r('עוגת שוקולד', { tags: ['מתוק'], category: 'קינוחים', ing: ['קמח', 'שוקולד מריר'] })
+const cake = r('עוגת שוקולד', { tags: ['מתוק'], category: 'קינוחים', ing: ['קמח', 'שוקולד מריר'], folders: ['kids'] })
 const all = [shakshuka, pasta, cake]
 
 describe('normalize', () => {
@@ -62,5 +63,11 @@ describe('filterRecipes', () => {
 describe('allTags', () => {
   it('lists unique tags, most used first', () => {
     expect(allTags(all)).toEqual(['מהיר', 'איטלקי', 'מתוק'])
+  })
+})
+
+describe('folders', () => {
+  it('filters by folder', () => {
+    expect(filterRecipes(all, { ...emptyFilter(), folder: 'kids' })).toEqual([cake])
   })
 })

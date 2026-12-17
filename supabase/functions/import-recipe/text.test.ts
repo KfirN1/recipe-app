@@ -1,3 +1,4 @@
+import { readFileSync } from 'node:fs'
 import { describe, expect, it } from 'vitest'
 import { parseRecipeText } from './text.ts'
 
@@ -171,5 +172,41 @@ describe('parseRecipeText: no recipe', () => {
       'היי לכולם היום אני מראה לכם משהו שאני מכינה כל שבוע והילדים פשוט מתים על זה אז תישארו עד הסוף כי יש טריק קטן שמשנה הכל',
     )
     expect(t.found).toBe(false)
+  })
+})
+
+describe('parseRecipeText: story screenshots', () => {
+  // The text of an Instagram story, as the phone copies it from the picture: every sentence is
+  // wrapped over short lines, and the headings have no colon ("מצרכים למילוי", "לפירה").
+  const story = readFileSync(new URL('./fixtures/story-screenshot.txt', import.meta.url), 'utf8')
+
+  it('reads headings without a colon and the ingredient sections', () => {
+    const r = parseRecipeText(story)
+    expect(r.title).toBe('מיני פאי עוף')
+    expect(r.ingredients[0]).toEqual({ name: 'למילוי:' })
+    expect(r.ingredients[1]).toEqual({ amount: '250 גרם', name: 'עוף טחון' })
+    expect(r.ingredients.map((i) => i.name)).toContain('לפירה:')
+    expect(r.ingredients).toContainEqual({ amount: '3-2 כפות', name: 'מים חמים או ממי הבישול' })
+    expect(r.ingredients).toHaveLength(12)
+  })
+
+  it('joins the wrapped lines back into steps', () => {
+    const r = parseRecipeText(story)
+    expect(r.steps).toEqual([
+      'מבשלים את תפוח האדמה עד שהוא ממש רך',
+      'מועכים עם מים ושמן זית עד שמתקבל פירה קרמי ורך',
+      'במחבת מבשלים מעט את הירקות',
+      'מוסיפים את העוף הטחון ומפוררים היטב',
+      'מוסיפים עגבנייה ומים',
+      'מכסים ומבשלים על אש נמוכה בערך 15-20 דקות',
+      'משאירים את התערובת קצת עסיסית ולא מייבשים',
+      'שמים בתבנית מאפינס שכבה של תערובת העוף ומעל שכבה נדיבה של פירה',
+      'אופים על 180 מעלות בערך 10-15 דקות רק עד שהכל מתייצב ונשאר רך',
+    ])
+  })
+
+  it('leaves one-step-per-line captions alone', () => {
+    const r = parseRecipeText('אופן הכנה:\nמערבבים את הקמח עם הסוכר.\nמוסיפים ביצים ומערבבים היטב.\nואז אופים 30 דקות.')
+    expect(r.steps).toHaveLength(3)
   })
 })

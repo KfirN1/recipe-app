@@ -4,7 +4,11 @@ import { useLocation, useNavigate, useParams } from 'react-router-dom'
 import { createRecipe, getRecipe, imageUrl, removeImages, updateRecipe } from '../lib/api/recipes'
 import { uploadRecipeImage } from '../lib/image'
 import { useUserId } from '../lib/auth'
-import { CATEGORIES, type Ingredient, type NewRecipeRouteState, type RecipeDraft } from '../lib/types'
+import { listFolders } from '../lib/api/folders'
+import type { Ingredient, NewRecipeRouteState, RecipeDraft, RecipeFolder } from '../lib/types'
+import { applySuggestion, KASHRUT, reasonText, suggestCategories } from '../components/recipe/categorize'
+import FolderSheet from '../components/recipe/FolderSheet'
+import GroupingPicker from '../components/recipe/GroupingPicker'
 import { formFromRecipe, LIMITS, parseRecipeForm, type FormErrors, type RecipeForm } from '../components/recipe/validate'
 import ImagePicker from '../components/recipe/ImagePicker'
 import RowsEditor from '../components/recipe/RowsEditor'
@@ -20,7 +24,9 @@ export default function RecipeEdit() {
   const draft = routeState?.draft
   const notice = routeState?.notice
 
-  const [form, setForm] = useState<RecipeForm | null>(() => (id ? null : formFromRecipe(draft)))
+  // A new recipe (or an imported draft) gets its categories suggested right away.
+  const [start] = useState(() => (id ? null : withSuggestion(formFromRecipe(draft), [], [])))
+  const [form, setForm] = useState<RecipeForm | null>(start?.form ?? null)
   /** image_path stored on the row when the page opened (to clean up if replaced) */
   const [originalImage, setOriginalImage] = useState<string | null>(id ? null : (draft?.image_path ?? null))
   const [imageSrc, setImageSrc] = useState<string | null>(null)
@@ -28,6 +34,16 @@ export default function RecipeEdit() {
   const [errors, setErrors] = useState<FormErrors>({})
   const [loadError, setLoadError] = useState(false)
   const [saving, setSaving] = useState(false)
+  const [folders, setFolders] = useState<RecipeFolder[] | null>(null)
+  const [folderSheet, setFolderSheet] = useState(false)
+  /** categories the app added (✨), and suggestions the user took off (not added again) */
+  const [auto, setAuto] = useState<string[]>(start?.auto ?? [])
+  const [dismissed, setDismissed] = useState<string[]>([])
+
+  useEffect(() => {
+    listFolders().then(setFolders, () => setFolders([]))
+  }, [])
+
 
   useEffect(() => {
     if (!id) return
@@ -35,7 +51,9 @@ export default function RecipeEdit() {
     getRecipe(id)
       .then((r) => {
         if (cancelled) return
-        setForm(formFromRecipe(r))
+        const s = withSuggestion(formFromRecipe(r), [], [])
+        setForm(s.form)
+        setAuto(s.auto)
         setOriginalImage(r.image_path)
       })
       .catch(() => !cancelled && setLoadError(true))
@@ -57,7 +75,15 @@ export default function RecipeEdit() {
   if (!form) return <p className="py-12 text-center text-stone-500">טוען…</p>
 
   const f = form
-  const set = <K extends keyof RecipeForm>(key: K, value: RecipeForm[K]) => setForm({ ...f, [key]: value })
+  const set = <K extends keyof RecipeForm>(key: K, value: RecipeForm[K]) => {
+    const next = { ...f, [key]: value }
+    if (key !== 'title' && key !== 'ingredients') return setForm(next)
+    // Suggest חלבי / בשרי / … from the ingredients (and the kind of dish from the title) as they change.
+    const s = withSuggestion(next, auto, dismissed)
+    setForm(s.form)
+    setAuto(s.auto)
+  }
+  const suggestion = suggestCategories(f)
 
   async function save(e: FormEvent) {
     e.preventDefault()
@@ -105,6 +131,14 @@ export default function RecipeEdit() {
 
   const imageShown = file ? null : f.image_path ? imageSrc : null
 
+  const kashrutAuto = f.categories.find((c) => (KASHRUT as readonly string[]).includes(c) && auto.includes(c))
+  const why = suggestion ? reasonText(suggestion) : null
+  const groupingNote = suggestion?.conflict
+    ? { title: 'שימו לב: גם חלבי וגם בשרי', text: why ?? '', warn: true }
+    : kashrutAuto && why
+      ? { title: `זיהינו אוטומטית: ${kashrutAuto}`, text: why }
+      : null
+
   return (
     <form onSubmit={save} noValidate className="space-y-4">
       <header className="flex items-center justify-between gap-2">
@@ -145,21 +179,6 @@ export default function RecipeEdit() {
         </Field>
 
         <div className="grid grid-cols-2 gap-3">
-          <Field label="קטגוריה" error={errors.category}>
-            {(fid) => (
-              <select id={fid} value={f.category} onChange={(e) => set('category', e.target.value)} className={input}>
-                <option value="">ללא</option>
-                {CATEGORIES.map((c) => (
-                  <option key={c} value={c}>
-                    {c}
-                  </option>
-                ))}
-                {f.category && !(CATEGORIES as readonly string[]).includes(f.category) && (
-                  <option value={f.category}>{f.category}</option>
-                )}
-              </select>
-            )}
-          </Field>
           <Field label="מנות" error={errors.servings}>
             {(fid) => <NumberInput id={fid} value={f.servings} onChange={(v) => set('servings', v)} />}
           </Field>
@@ -169,6 +188,27 @@ export default function RecipeEdit() {
           <Field label="זמן בישול (דק׳)" error={errors.cook_minutes}>
             {(fid) => <NumberInput id={fid} value={f.cook_minutes} onChange={(v) => set('cook_minutes', v)} />}
           </Field>
+        </div>
+
+        <div data-error={errors.categories ? 'true' : undefined}>
+          <h2 className="mb-2 text-lg font-semibold">קטגוריות ותיקיות</h2>
+          <GroupingPicker
+            categories={f.categories}
+            auto={auto}
+            note={groupingNote}
+            onCategories={(next, toggled) => {
+              if (auto.includes(toggled)) {
+                setAuto(auto.filter((c) => c !== toggled))
+                if (!next.includes(toggled)) setDismissed([...dismissed, toggled])
+              }
+              set('categories', next)
+            }}
+            folders={folders}
+            folderIds={f.folder_ids}
+            onFolders={(ids) => set('folder_ids', ids)}
+            onNewFolder={() => setFolderSheet(true)}
+          />
+          <ErrorText error={errors.categories} />
         </div>
 
         <Field label="תגיות" error={errors.tags}>
@@ -283,8 +323,24 @@ export default function RecipeEdit() {
           {saving ? 'שומר…' : 'שמירה'}
         </button>
       </div>
+      {folderSheet && (
+        <FolderSheet
+          onClose={() => setFolderSheet(false)}
+          onSaved={(folder) => {
+            setFolders((list) => [...(list ?? []), folder])
+            set('folder_ids', [...f.folder_ids, folder.id])
+            setFolderSheet(false)
+          }}
+        />
+      )}
     </form>
   )
+}
+
+function withSuggestion(form: RecipeForm, auto: string[], dismissed: string[]): { form: RecipeForm; auto: string[] } {
+  const s = suggestCategories(form)
+  const next = applySuggestion(form.categories, auto, s.categories, dismissed)
+  return { form: { ...form, categories: next.categories }, auto: next.auto }
 }
 
 function Field({ label: text, error, children }: { label: string; error?: string; children: (id: string) => ReactNode }) {

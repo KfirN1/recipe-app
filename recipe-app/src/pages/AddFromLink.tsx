@@ -13,10 +13,11 @@ import {
   listShareTokenFromUrl,
 } from '../lib/api/import'
 import type { NewRecipeRouteState, RecipeDraft, ShoppingRouteState } from '../lib/types'
+import { OcrError, readRecipeImage } from '../lib/ocr/read'
 
 // #/add: the one "new recipe" screen (bottom-bar "הוספה" and the "＋ חדש" button on Home).
-// Three ways in: a link (imported by the import-recipe function), pasted text (parsed on the phone),
-// or writing it by hand (#/new). #/add?url=… is where Android's share_target lands.
+// Four ways in: a link (imported by the import-recipe function), a screenshot (read on the phone),
+// pasted text (parsed on the phone), or writing it by hand (#/new). #/add?url=… is where Android's share_target lands.
 
 export default function AddFromLink() {
   const navigate = useNavigate()
@@ -35,6 +36,9 @@ export default function AddFromLink() {
   const requestId = useRef(0)
   const autoStarted = useRef<string | null>(null)
   const textRef = useRef<HTMLTextAreaElement>(null)
+  const fileRef = useRef<HTMLInputElement>(null)
+  /** reading a screenshot: progress 0..1 */
+  const [reading, setReading] = useState<number | null>(null)
 
   // Ignore a result that arrives after leaving the page. (A flag, not a counter bump: StrictMode
   // unmounts and remounts once in development, and the autostarted import must still land.)
@@ -167,6 +171,32 @@ export default function AddFromLink() {
     }
   }
 
+  /** A screenshot of a recipe (a story, a post, a page): read its text, then sort it like pasted text. */
+  async function readScreenshot(file: File | undefined) {
+    if (!file) return
+    setError(null)
+    setReading(0)
+    const id = ++requestId.current
+    const current = () => mounted.current && id === requestId.current
+    try {
+      const value = await readRecipeImage(file, (p) => current() && setReading(p))
+      if (!current()) return
+      setReading(null)
+      try {
+        goToReview(importFromText(value), SCREENSHOT_NOTICE)
+      } catch {
+        // No headings or amounts found: show what was read, to fix and sort by hand.
+        setText(value)
+        setTextMode(true)
+        setTextError('קראנו את הטקסט מהתמונה, אבל לא זיהינו בו מצרכים ושלבים. אפשר לתקן אותו כאן וללחוץ על "סדר את המתכון".')
+      }
+    } catch (e) {
+      if (!current()) return
+      setReading(null)
+      setError(e instanceof OcrError ? e.message : 'קריאת התמונה נכשלה. נסו שוב.')
+    }
+  }
+
   function openTextMode() {
     setTextMode(true)
     setTextError(null)
@@ -239,6 +269,30 @@ export default function AddFromLink() {
             </button>
           </div>
         </form>
+      )}
+
+      <input
+        ref={fileRef}
+        type="file"
+        accept="image/*"
+        className="hidden"
+        onChange={(e) => {
+          void readScreenshot(e.target.files?.[0])
+          e.target.value = ''
+        }}
+      />
+
+      {reading !== null && (
+        <div role="status" aria-live="polite" className="flex flex-col gap-2 rounded-xl bg-white p-4 shadow-sm">
+          <div className="flex items-center gap-3">
+            <span className="size-5 animate-spin rounded-full border-2 border-brand-100 border-t-brand-700" aria-hidden />
+            <span className="text-stone-700">קורא את הטקסט מהתמונה… {Math.round(reading * 100)}%</span>
+          </div>
+          <div className="h-2 overflow-hidden rounded-full bg-brand-100" aria-hidden>
+            <div className="h-full rounded-full bg-brand-700 transition-[width]" style={{ width: `${Math.round(reading * 100)}%` }} />
+          </div>
+          <p className="text-xs text-stone-500">הכל נעשה בטלפון, והתמונה לא נשלחת לשום מקום. בפעם הראשונה זה לוקח קצת יותר.</p>
+        </div>
       )}
 
       {loading && (
@@ -349,13 +403,22 @@ export default function AddFromLink() {
         </form>
       )}
 
-      {!textMode && !noRecipe && !loading && (
+      {!textMode && !noRecipe && !loading && reading === null && (
         <div className="flex flex-col gap-3">
           <div className="flex items-center gap-3 text-sm text-stone-500" aria-hidden>
             <span className="h-px flex-1 bg-stone-200" />
             או
             <span className="h-px flex-1 bg-stone-200" />
           </div>
+          <button type="button" onClick={() => fileRef.current?.click()} className={choice}>
+            <span className="text-2xl" aria-hidden>
+              📷
+            </span>
+            <span className="flex flex-col items-start">
+              <span className="font-semibold">מצילום מסך</span>
+              <span className="text-sm text-stone-500">סטורי, פוסט או מתכון מאתר: נקרא את הטקסט מהתמונה</span>
+            </span>
+          </button>
           <button type="button" onClick={openTextMode} className={choice}>
             <span className="text-2xl" aria-hidden>
               📝
@@ -379,6 +442,9 @@ export default function AddFromLink() {
     </div>
   )
 }
+
+const SCREENSHOT_NOTICE =
+  'קראנו את המתכון מהתמונה. קריאה מתמונה טועה לפעמים, בעיקר במספרים: בדקו כמויות, זמנים וטמפרטורות לפני השמירה.'
 
 /** A big tap target for one way of adding a recipe. */
 const choice =

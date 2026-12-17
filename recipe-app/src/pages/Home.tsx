@@ -2,14 +2,18 @@
 import { useCallback, useDeferredValue, useEffect, useMemo, useState } from 'react'
 import { Link } from 'react-router-dom'
 import { imageUrls, listRecipes, setFavorite } from '../lib/api/recipes'
-import { CATEGORIES, type Recipe } from '../lib/types'
+import { listFolders, setRecipeGrouping } from '../lib/api/folders'
+import { CATEGORIES, CATEGORY_EMOJI, type Recipe, type RecipeFolder } from '../lib/types'
+import { suggestCategories } from '../components/recipe/categorize'
+import FolderSheet from '../components/recipe/FolderSheet'
 import { allTags, emptyFilter, filterRecipes, searchText, type RecipeFilter } from '../components/recipe/filter'
 import RecipeCard from '../components/recipe/RecipeCard'
 import { useToast } from '../components/recipe/Toast'
-import { btnPrimary, btnSecondary, chip, input } from '../components/recipe/ui'
+import { addChip, btnPrimary, btnSecondary, chip, folderChip, input } from '../components/recipe/ui'
 
 // Kept between visits so "back" from a recipe shows the list (and the search) at once.
 let cachedRecipes: Recipe[] | null = null
+let cachedFolders: RecipeFolder[] = []
 let lastFilter: RecipeFilter = emptyFilter()
 
 export default function Home() {
@@ -18,6 +22,9 @@ export default function Home() {
   const [images, setImages] = useState<Record<string, string>>({})
   const [filter, setFilterState] = useState<RecipeFilter>(lastFilter)
   const { toast, show } = useToast()
+  const [folders, setFolders] = useState<RecipeFolder[]>(cachedFolders)
+  /** the folder sheet: 'new', or the folder being edited */
+  const [folderSheet, setFolderSheet] = useState<'new' | RecipeFolder | null>(null)
 
   const setFilter = useCallback((patch: Partial<RecipeFilter>) => {
     setFilterState((f) => (lastFilter = { ...f, ...patch }))
@@ -31,10 +38,20 @@ export default function Home() {
         cachedRecipes = list
         setRecipes(list)
         setError(null)
+        fillCategories(list).then((filled) => {
+          if (cancelled || !filled.length) return
+          const byId = new Map(filled.map((r) => [r.id, r]))
+          setRecipes((cur) => (cachedRecipes = cur?.map((r) => byId.get(r.id) ?? r) ?? null))
+        })
         const urls = await imageUrls(list.map((r) => r.image_path))
         if (!cancelled) setImages(urls)
       })
       .catch(() => !cancelled && setError('לא הצלחנו לטעון את המתכונים. בדוק את החיבור ונסה שוב.'))
+    listFolders().then((list) => {
+      if (cancelled) return
+      cachedFolders = list
+      setFolders(list)
+    }, () => {})
     return () => {
       cancelled = true
     }
@@ -47,11 +64,19 @@ export default function Home() {
     [recipes, filter, query, index],
   )
   const tags = useMemo(() => allTags(recipes ?? []), [recipes])
+  // Categories in use (with how many recipes), in the usual order, then any of the user's own.
   const categories = useMemo(() => {
-    const extra = new Set((recipes ?? []).map((r) => r.category).filter((c): c is string => !!c))
-    for (const c of CATEGORIES) extra.delete(c)
-    return [...CATEGORIES, ...extra]
+    const counts = new Map<string, number>()
+    for (const r of recipes ?? []) for (const c of r.categories) counts.set(c, (counts.get(c) ?? 0) + 1)
+    const order = [...CATEGORIES, ...[...counts.keys()].filter((c) => !(CATEGORIES as readonly string[]).includes(c))]
+    return order.filter((c) => counts.has(c) || c === filter.category).map((c) => ({ name: c, count: counts.get(c) ?? 0 }))
+  }, [recipes, filter.category])
+  const folderCounts = useMemo(() => {
+    const counts = new Map<string, number>()
+    for (const r of recipes ?? []) for (const f of r.folder_ids) counts.set(f, (counts.get(f) ?? 0) + 1)
+    return counts
   }, [recipes])
+  const activeFolder = folders.find((f) => f.id === filter.folder) ?? null
 
   const toggleFavorite = useCallback(
     async (r: Recipe) => {
@@ -68,7 +93,7 @@ export default function Home() {
     [show],
   )
 
-  const filtering = !!(filter.query.trim() || filter.category || filter.tag || filter.favoritesOnly)
+  const filtering = !!(filter.query.trim() || filter.category || filter.folder || filter.tag || filter.favoritesOnly)
 
   return (
     <div>
@@ -111,20 +136,42 @@ export default function Home() {
               >
                 ♥ מועדפים
               </button>
-              <button type="button" className={chip(!filter.category)} onClick={() => setFilter({ category: null })}>
+              <button
+                type="button"
+                className={chip(!filter.category && !filter.folder)}
+                onClick={() => setFilter({ category: null, folder: null })}
+              >
                 הכל
               </button>
-              {categories.map((c) => (
+              {folders.map((f) => (
+                <button
+                  key={f.id}
+                  type="button"
+                  className={folderChip(filter.folder === f.id)}
+                  aria-pressed={filter.folder === f.id}
+                  onClick={() => setFilter({ folder: filter.folder === f.id ? null : f.id, category: null })}
+                >
+                  <span aria-hidden>{f.emoji}</span> {f.name}
+                  <span className="text-xs opacity-60">{folderCounts.get(f.id) ?? 0}</span>
+                </button>
+              ))}
+              {folders.length > 0 && categories.length > 0 && <span className="my-2 w-px shrink-0 bg-stone-300" aria-hidden />}
+              {categories.map(({ name: c, count }) => (
                 <button
                   key={c}
                   type="button"
                   className={chip(filter.category === c)}
                   aria-pressed={filter.category === c}
-                  onClick={() => setFilter({ category: filter.category === c ? null : c })}
+                  onClick={() => setFilter({ category: filter.category === c ? null : c, folder: null })}
                 >
+                  {CATEGORY_EMOJI[c] && <span aria-hidden className="me-1">{CATEGORY_EMOJI[c]}</span>}
                   {c}
+                  <span className="ms-1.5 text-xs opacity-60">{count}</span>
                 </button>
               ))}
+              <button type="button" className={addChip} onClick={() => setFolderSheet('new')}>
+                ＋ תיקייה
+              </button>
             </div>
             {tags.length > 0 && (
               <select
@@ -145,7 +192,20 @@ export default function Home() {
 
           {visible.length === 0 ? (
             <div className="py-12 text-center text-stone-500">
-              <p>לא נמצאו מתכונים מתאימים.</p>
+              {activeFolder && filter.query.trim() === '' && !filter.tag && !filter.favoritesOnly ? (
+                <>
+                  <p className="text-4xl" aria-hidden>
+                    {activeFolder.emoji}
+                  </p>
+                  <p className="mt-2">התיקייה «{activeFolder.name}» עוד ריקה.</p>
+                  <p className="mt-1 text-sm">פותחים מתכון ולוחצים על 📁 כדי לשייך אותו לתיקייה.</p>
+                  <button type="button" className={`${btnSecondary} mt-3`} onClick={() => setFolderSheet(activeFolder)}>
+                    ✏️ עריכת התיקייה
+                  </button>
+                </>
+              ) : (
+                <p>לא נמצאו מתכונים מתאימים.</p>
+              )}
               {filtering && (
                 <button type="button" className={`${btnSecondary} mt-3`} onClick={() => setFilter(emptyFilter())}>
                   נקה סינון
@@ -154,10 +214,21 @@ export default function Home() {
             </div>
           ) : (
             <>
-              {filtering && (
-                <p className="mt-3 text-sm text-stone-500">
-                  {visible.length} מתוך {recipes.length} מתכונים
-                </p>
+              {activeFolder ? (
+                <div className="mt-2 flex items-center justify-between gap-2 text-sm text-stone-500">
+                  <span>
+                    {visible.length} מתכונים בתיקייה «{activeFolder.name}»
+                  </span>
+                  <button type="button" className="min-h-11 px-2 font-medium text-brand-700" onClick={() => setFolderSheet(activeFolder)}>
+                    ✏️ עריכת התיקייה
+                  </button>
+                </div>
+              ) : (
+                filtering && (
+                  <p className="mt-3 text-sm text-stone-500">
+                    {visible.length} מתוך {recipes.length} מתכונים
+                  </p>
+                )
               )}
               <ul className="mt-4 grid grid-cols-2 gap-3 sm:grid-cols-3">
                 {visible.map((r) => (
@@ -173,9 +244,56 @@ export default function Home() {
           )}
         </>
       )}
+      {folderSheet && (
+        <FolderSheet
+          folder={folderSheet === 'new' ? undefined : folderSheet}
+          recipes={folderSheet === 'new' ? (recipes ?? undefined) : undefined}
+          onClose={() => setFolderSheet(null)}
+          onSaved={(folder, addedIds) => {
+            setFolders((list) => (cachedFolders = list.some((f) => f.id === folder.id) ? list.map((f) => (f.id === folder.id ? folder : f)) : [...list, folder]))
+            if (addedIds.length)
+              setRecipes((list) => (cachedRecipes = list?.map((r) => (addedIds.includes(r.id) ? { ...r, folder_ids: [...r.folder_ids, folder.id] } : r)) ?? null))
+            setFilter({ folder: folder.id, category: null })
+            setFolderSheet(null)
+          }}
+          onDeleted={(id) => {
+            setFolders((list) => (cachedFolders = list.filter((f) => f.id !== id)))
+            setRecipes((list) => (cachedRecipes = list?.map((r) => ({ ...r, folder_ids: r.folder_ids.filter((f) => f !== id) })) ?? null))
+            setFilter({ folder: null })
+            setFolderSheet(null)
+          }}
+        />
+      )}
       {toast}
     </div>
   )
+}
+
+/**
+ * Recipes saved before categories were suggested have none: fill them in once per device and
+ * account (Home keeps its order: the database does not count this as an edit).
+ */
+async function fillCategories(list: Recipe[]): Promise<Recipe[]> {
+  const key = `categories-filled-v1:${list[0]?.user_id ?? ''}`
+  try {
+    if (!list.length || localStorage.getItem(key)) return []
+  } catch {
+    return []
+  }
+  const todo = list.flatMap((r) => {
+    if (r.categories.length) return []
+    const categories = suggestCategories(r).categories
+    return categories.length ? [{ id: r.id, categories }] : []
+  })
+  const out: Recipe[] = []
+  try {
+    for (let i = 0; i < todo.length; i += 5)
+      out.push(...(await Promise.all(todo.slice(i, i + 5).map((t) => setRecipeGrouping(t.id, { categories: t.categories })))))
+    localStorage.setItem(key, '1')
+  } catch {
+    /* try again next time */
+  }
+  return out
 }
 
 function EmptyState() {

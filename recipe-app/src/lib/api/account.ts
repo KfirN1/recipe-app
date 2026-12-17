@@ -4,6 +4,7 @@ import { supabase, unwrap, IMAGE_BUCKET } from '../supabase'
 
 import { listRecipes, createRecipes } from './recipes'
 import { deleteSharing, listItems } from './shopping'
+import { listFolders } from './folders'
 import { parseBackup, type BackupFile } from '../../components/recipe/backup'
 
 // ───────────── email backup (anonymous -> permanent user) ─────────────
@@ -53,8 +54,8 @@ function authErrorText(msg: string): string {
 // ───────────── JSON export / import ─────────────
 
 export async function exportAll(): Promise<BackupFile> {
-  const [recipes, shopping_items] = await Promise.all([listRecipes(), listItems()])
-  return { app: 'recipe-app', version: 1, exported_at: new Date().toISOString(), recipes, shopping_items }
+  const [recipes, shopping_items, folders] = await Promise.all([listRecipes(), listItems(), listFolders()])
+  return { app: 'recipe-app', version: 1, exported_at: new Date().toISOString(), recipes, shopping_items, folders }
 }
 
 export interface ImportResult {
@@ -72,9 +73,16 @@ export interface ImportResult {
 export async function importAll(json: unknown, userId: string): Promise<ImportResult> {
   const parsed = parseBackup(json, userId)
   const idMap = new Map<string, string>()
+  // Folders first, with new ids, so the recipes can point at them.
+  const folderMap = new Map<string, string>()
+  if (parsed.folders.length) {
+    const rows = parsed.folders.map((f) => ({ id: crypto.randomUUID(), name: f.name, emoji: f.emoji }))
+    unwrap(await supabase.from('recipe_folders').insert(rows))
+    parsed.folders.forEach((f, i) => folderMap.set(f.oldId, rows[i].id))
+  }
   const bucket = supabase.storage.from(IMAGE_BUCKET)
   const rows = await Promise.all(
-    parsed.recipes.map(async ({ oldId, input }) => {
+    parsed.recipes.map(async ({ oldId, input, oldFolderIds }) => {
       const id = crypto.randomUUID()
       if (oldId) idMap.set(oldId, id)
       let image_path = input.image_path
@@ -85,7 +93,8 @@ export async function importAll(json: unknown, userId: string): Promise<ImportRe
         const { error } = await bucket.copy(image_path, copy)
         image_path = error ? null : copy // a missing original just means no picture
       }
-      return { ...input, image_path, id }
+      const folder_ids = oldFolderIds.flatMap((f) => folderMap.get(f) ?? [])
+      return { ...input, image_path, folder_ids, id }
     }),
   )
   // Chunks keep each request small. If one fails, drop the picture copies of the rows that
@@ -133,6 +142,7 @@ export async function deleteAllData(userId: string): Promise<void> {
     /* private mode */
   }
   unwrap(await supabase.from('recipes').delete().not('id', 'is', null))
+  unwrap(await supabase.from('recipe_folders').delete().eq('owner_id', userId))
 
   const bucket = supabase.storage.from(IMAGE_BUCKET)
   for (let round = 0; round < 50; round++) {

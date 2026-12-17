@@ -1,5 +1,5 @@
 // Track B. Pure parsing of the JSON backup file (Settings → export / import).
-import type { Ingredient, Recipe, RecipeInput, ShoppingItem, SourceType } from '../../lib/types'
+import type { Ingredient, Recipe, RecipeFolder, RecipeInput, ShoppingItem, SourceType } from '../../lib/types'
 import { validateRecipe, dedupeTags } from './validate'
 
 export interface BackupFile {
@@ -8,10 +8,13 @@ export interface BackupFile {
   exported_at: string
   recipes: Recipe[]
   shopping_items: ShoppingItem[]
+  /** added with folders; older files have none */
+  folders?: RecipeFolder[]
 }
 
 export interface ParsedBackup {
-  recipes: { oldId: string | null; input: RecipeInput }[]
+  recipes: { oldId: string | null; input: RecipeInput; oldFolderIds: string[] }[]
+  folders: { oldId: string; name: string; emoji: string }[]
   shoppingItems: { text: string; checked: boolean; oldRecipeId: string | null }[]
   /** rows that were not valid and were left out */
   skipped: number
@@ -52,7 +55,10 @@ export function recipeFromBackup(raw: unknown, userId: string): RecipeInput | nu
     servings: int(raw.servings),
     prep_minutes: int(raw.prep_minutes),
     cook_minutes: int(raw.cook_minutes),
-    category: str(raw.category) || null,
+    // Files from before several categories had one `category`.
+    categories: dedupeTags(Array.isArray(raw.categories) ? strArr(raw.categories) : [str(raw.category) ?? '']),
+    // Folders get new ids on import: importAll maps them.
+    folder_ids: [],
     tags: dedupeTags(strArr(raw.tags)),
     notes: str(raw.notes) || null,
     is_favorite: raw.is_favorite === true,
@@ -76,7 +82,7 @@ export function parseBackup(json: unknown, userId: string): ParsedBackup {
       skipped++
       continue
     }
-    recipes.push({ oldId: isObj(raw) ? str(raw.id) : null, input })
+    recipes.push({ oldId: isObj(raw) ? str(raw.id) : null, input, oldFolderIds: isObj(raw) ? strArr(raw.folder_ids) : [] })
   }
 
   const shoppingItems: ParsedBackup['shoppingItems'] = []
@@ -88,7 +94,15 @@ export function parseBackup(json: unknown, userId: string): ParsedBackup {
     }
     shoppingItems.push({ text, checked: raw.checked === true, oldRecipeId: str(raw.recipe_id) })
   }
-  return { recipes, shoppingItems, skipped }
+  const folders: ParsedBackup['folders'] = []
+  for (const raw of Array.isArray(json.folders) ? json.folders : []) {
+    const name = isObj(raw) ? str(raw.name)?.trim() : null
+    const oldId = isObj(raw) ? str(raw.id) : null
+    if (!name || !oldId || name.length > 40) continue
+    const emoji = isObj(raw) ? str(raw.emoji) : null
+    folders.push({ oldId, name, emoji: emoji && emoji.length <= 16 ? emoji : '📁' })
+  }
+  return { recipes, shoppingItems, folders, skipped }
 }
 
 /** File name like "recipes-backup-2026-12-15.json". */

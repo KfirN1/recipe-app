@@ -27,7 +27,11 @@ const MAX_ROWS = 100
 const ING_WORDS = String.raw`ה?מצרכים|ה?רכיבים|ה?חומרים|מה צריך|מה צריכים|ingredients?|what you(?:'ll)? need|you(?:'ll)? need`
 const STEP_WORDS = String.raw`אופן ה?הכנה|דרך ה?הכנה|שלבי ה?הכנה|ה?שלבים|איך מכינים|ה?הכנה|instructions?|directions?|method|steps|preparation|how to make(?: it)?`
 // "מצרכים:", "מצרכים (ל-4 מנות): קמח, …", or the bare word on its own line.
-const HEADING_RE = new RegExp(String.raw`^(${ING_WORDS}|${STEP_WORDS})(?:(?:\s+[^:：\d][^:：]{0,24})?\s*[:：]\s*(.*)|\s*[?!.]?)$`, 'i')
+// Also "מצרכים למילוי" / "ingredients for the dough" on its own line, without a colon (screenshots of stories).
+const HEADING_RE = new RegExp(
+  String.raw`^(${ING_WORDS}|${STEP_WORDS})(?:(?:\s+[^:：\d][^:：]{0,24})?\s*[:：]\s*(.*)|\s+((?:ל|for\s+(?:the\s+)?)[^\d:：.,!?]{2,20})\s*|\s*[?!.]?)$`,
+  'i',
+)
 const ING_HEAD_RE = new RegExp(`^(?:${ING_WORDS})$`, 'i')
 
 /** Puts every inline "מצרכים:" / "אופן הכנה:" on its own line (captions are often one paragraph). */
@@ -71,6 +75,42 @@ function readMeta(line: string, out: Pick<ParsedText, 'servings' | 'prep_minutes
 }
 
 const clampMinutes = (n: number | null) => (n !== null && n >= 0 && n <= 10000 ? n : null)
+
+// ───────────── sections and wrapped lines ─────────────
+
+/** A section of the ingredients on its own line without a colon: "לפירה", "לרוטב", "for the sauce". */
+const SECTION_RE =
+  /^(?:ל|ול|עבור ה?)(?:ה)?(?:פירה|רוטב|רטבים|ציפוי|בצק|מילוי|קרם|קישוט|הגשה|סירופ|ממרח|תיבול|מרינדה|סלט|טיגון|קרמל|גנאש|שכבה|תחתית|בסיס|פרורים|קראמבל|זילוף|מרק|קציצות|תערובת|טחינה|ויניגרט|דבש|קצפת|פודינג|עוף|בשר|ירקות|אורז|פסטה)(?:\s+\p{L}+)?\s*[:：]?$|^for the \w+(?: \w+)?\s*:?$/iu
+
+/** Words a wrapped line can end on: the sentence goes on in the next line ("…תפוח האדמה עד" / "שהוא רך"). */
+const DANGLING_RE = /(?:^|\s)(?:עד|של|את|עם|על|או|ו|כמו|בתוך|לתוך|לפי|מן|מ|ממי|מי|קצת|מעט|בערך|כ|כל|גם|לא|and|or|of|with|to|the|until|about)$|[-–,־]$/i
+/** …and words a wrapped line can start with. */
+const CONTINUES_RE = /^(?:ו(?!\d)|ש(?=ה|מ|י|ת|נ|א)\p{L}|בערך|לערך|רק |עד |כ-?\d|בערך|and |or |until |for about )/iu
+
+/**
+ * Story screenshots and some captions wrap every sentence over two or three short lines, and
+ * copying the text (or reading it from the picture) keeps the breaks. Joins a line to the one before
+ * when the sentence clearly goes on. Only for short, unpunctuated lines: real one-step-per-line
+ * captions stay as they are.
+ */
+function joinWrapped(lines: string[], kind: 'ing' | 'steps'): string[] {
+  if (lines.length < 3) return lines
+  const short = lines.filter((l) => l.length <= 34 && !/[.!?]$/.test(l)).length
+  if (short / lines.length < 0.7) return lines
+  const out: string[] = []
+  for (const line of lines) {
+    const prev = out[out.length - 1]
+    const isSection = /[:：]$/.test(line) || (prev !== undefined && /[:：]$/.test(prev))
+    const joins =
+      prev !== undefined &&
+      !isSection &&
+      !NUMBER_RE.test(line) &&
+      (DANGLING_RE.test(prev) || (kind === 'steps' && CONTINUES_RE.test(line) && !looksLikeStep(line.replace(/^ו/, ''))) || (kind === 'steps' && /^ו/.test(line)))
+    if (joins) out[out.length - 1] = `${prev}${/[-–־]$/.test(prev) ? '' : ' '}${line}`
+    else out.push(line)
+  }
+  return out
+}
 
 // ───────────── line cleanup ─────────────
 
@@ -132,6 +172,8 @@ export function parseRecipeText(input: string): ParsedText {
       readMeta(line, out)
       mode = ING_HEAD_RE.test(head[1]) ? 'ing' : 'steps'
       const rest = stripLead(head[2] ?? '')
+      // "מצרכים למילוי": the ingredients that follow are a section "למילוי:".
+      if (head[3] && mode === 'ing') ingLines.push(`${head[3].trim()}:`)
       if (rest) {
         if (mode === 'ing') ingLines.push(...splitList(rest))
         else stepLines.push(rest)
@@ -145,6 +187,10 @@ export function parseRecipeText(input: string): ParsedText {
       if (before.servings !== out.servings || before.prep_minutes !== out.prep_minutes || before.cook_minutes !== out.cook_minutes) continue
     }
 
+    if (mode === 'ing' && SECTION_RE.test(line)) {
+      ingLines.push(line.replace(/\s*[:：]?$/, ':'))
+      continue
+    }
     if (mode === 'ing') {
       // A numbered step right after the ingredients, without a heading, starts the steps.
       if (NUMBER_RE.test(line) && !/^\d{1,2}[.)]\s*\d/.test(line) && looksLikeStep(line.replace(NUMBER_RE, ''))) {
@@ -177,13 +223,13 @@ export function parseRecipeText(input: string): ParsedText {
     }
   }
 
-  out.ingredients = ingLines
+  out.ingredients = joinWrapped(ingLines, 'ing')
     .map((l) => (isSubheading(l) ? { name: cleanText(l.replace(/\s*[:：]\s*$/, ':'), 300) } : splitLoose(l.replace(/^\d{1,2}[.)]\s+(?=\d)/, ''))))
     .map((i) => (i.name.endsWith(':') ? i : { ...i, name: i.name.replace(/\s*\.+$/, '') }))
     .filter((i) => i.name && i.name !== ':')
     .slice(0, MAX_ROWS)
 
-  out.steps = stepLines
+  out.steps = joinWrapped(stepLines, 'steps')
     .flatMap((l) => (l.length > 160 ? splitSentences(l) : [l]))
     .map((l) => cleanText(l.replace(STEP_WORD_RE, '').replace(NUMBER_RE, ''), 2000))
     .filter(Boolean)

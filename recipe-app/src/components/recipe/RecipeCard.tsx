@@ -1,7 +1,8 @@
 // Track B. One card in the Home grid.
 import { memo } from 'react'
 import { Link } from 'react-router-dom'
-import type { Recipe } from '../../lib/types'
+import { CATEGORY_EMOJI, type Recipe } from '../../lib/types'
+import { KASHRUT } from './categorize'
 import FavoriteButton from './FavoriteButton'
 import RecipeImage from './RecipeImage'
 import SourceBadge from './SourceBadge'
@@ -16,6 +17,8 @@ function RecipeCard({
   onToggleFavorite: (r: Recipe) => void
 }) {
   const minutes = (recipe.prep_minutes ?? 0) + (recipe.cook_minutes ?? 0)
+  // טבעוני says more than פרווה when both are there.
+  const kashrut = ['טבעוני', ...KASHRUT].find((k) => recipe.categories.includes(k))
   return (
     <li className="relative [content-visibility:auto] [contain-intrinsic-size:auto_240px]">
       <Link
@@ -28,6 +31,11 @@ function RecipeCard({
           <div className="mt-2 flex items-center gap-2 text-xs text-stone-500">
             <SourceBadge type={recipe.source_type} />
             {minutes > 0 && <span>{minutes} דק׳</span>}
+            {kashrut && (
+              <span className="rounded-full bg-brand-100 px-1.5 py-0.5 text-[11px] text-brand-900">
+                <span aria-hidden>{CATEGORY_EMOJI[kashrut]}</span> {kashrut}
+              </span>
+            )}
           </div>
         </div>
       </Link>

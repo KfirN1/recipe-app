@@ -12,6 +12,7 @@ export const LIMITS = {
   description: 5000,
   notes: 10000,
   category: 50,
+  categories: 20,
   servings: [1, 1000],
   minutes: [0, 10000],
   // app (shopping_items.text is max 300, so "amount name" must fit)
@@ -27,7 +28,8 @@ export const LIMITS = {
 /** What the edit form holds: numbers as strings so the inputs can be empty or half-typed. */
 export interface RecipeForm {
   title: string
-  category: string
+  categories: string[]
+  folder_ids: string[]
   tags: string[]
   servings: string
   prep_minutes: string
@@ -51,7 +53,8 @@ export function formFromRecipe(r: Partial<RecipeInput> = {}): RecipeForm {
   const base = { ...emptyRecipe(), ...r }
   return {
     title: base.title ?? '',
-    category: base.category ?? '',
+    categories: [...(base.categories ?? [])],
+    folder_ids: [...(base.folder_ids ?? [])],
     tags: [...(base.tags ?? [])],
     servings: numStr(base.servings),
     prep_minutes: numStr(base.prep_minutes),
@@ -96,7 +99,8 @@ export function validateRecipe(r: RecipeInput): FormErrors {
   if (r.description != null && r.description.length > LIMITS.description)
     e.description = `התיאור ארוך מדי (עד ${LIMITS.description} תווים)`
   if (r.notes != null && r.notes.length > LIMITS.notes) e.notes = `ההערות ארוכות מדי (עד ${LIMITS.notes} תווים)`
-  if (r.category != null && r.category.length > LIMITS.category) e.category = 'שם הקטגוריה ארוך מדי'
+  if (r.categories.length > LIMITS.categories) e.categories = `עד ${LIMITS.categories} קטגוריות`
+  else if (r.categories.some((c) => c.length > LIMITS.category)) e.categories = 'שם הקטגוריה ארוך מדי'
 
   const [sMin, sMax] = LIMITS.servings
   if (r.servings != null && (!Number.isInteger(r.servings) || r.servings < sMin || r.servings > sMax))
@@ -147,7 +151,8 @@ export function parseRecipeForm(f: RecipeForm): { input: RecipeInput; errors: Fo
     servings: num(nums.servings),
     prep_minutes: num(nums.prep_minutes),
     cook_minutes: num(nums.cook_minutes),
-    category: blankToNull(f.category),
+    categories: dedupeTags(f.categories),
+    folder_ids: [...new Set(f.folder_ids)],
     tags: dedupeTags(f.tags),
     notes: blankToNull(f.notes),
     is_favorite: f.is_favorite,

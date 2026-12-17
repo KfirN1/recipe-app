@@ -4,7 +4,9 @@ import { Link, useNavigate, useParams } from 'react-router-dom'
 import { deleteRecipe, getRecipe, imageUrl, RecipeNotFoundError, setFavorite, updateRecipe } from '../lib/api/recipes'
 import { addedToLabel, addItems, ingredientText, isSectionRow } from '../lib/api/shopping'
 import { scaleIngredient } from '../lib/ingredients'
-import type { Recipe } from '../lib/types'
+import { listFolders } from '../lib/api/folders'
+import { CATEGORY_EMOJI, type Recipe, type RecipeFolder } from '../lib/types'
+import AssignSheet from '../components/recipe/AssignSheet'
 import ShareButton from '../components/ShareButton'
 import { EditIcon } from '../components/icons'
 import FavoriteButton from '../components/recipe/FavoriteButton'
@@ -25,9 +27,15 @@ export default function RecipeView() {
   const state = result?.id === id ? result.status : 'loading'
   const [checked, setChecked] = useState<Set<number>>(new Set())
   const [busy, setBusy] = useState(false)
+  const [assigning, setAssigning] = useState(false)
+  const [folders, setFolders] = useState<RecipeFolder[]>([])
   // How many servings to cook (null = as written). Recipes without servings use a multiplier.
   const [scaleBy, setScaleBy] = useState<{ id: string; value: number } | null>(null)
   const { toast, show } = useToast()
+
+  useEffect(() => {
+    listFolders().then(setFolders, () => {})
+  }, [assigning])
 
   useEffect(() => {
     let cancelled = false
@@ -145,6 +153,14 @@ export default function RecipeView() {
             <EditIcon />
           </Link>
           <ShareButton recipe={r} className="bg-white/90 shadow" />
+          <button
+            type="button"
+            onClick={() => setAssigning(true)}
+            aria-label="שיוך לקטגוריה או לתיקייה"
+            className="inline-flex size-11 items-center justify-center rounded-full bg-white/90 text-xl shadow active:scale-90"
+          >
+            <span aria-hidden>📁</span>
+          </button>
         </div>
       </div>
 
@@ -152,7 +168,19 @@ export default function RecipeView() {
         <header>
           <div className="mb-2 flex flex-wrap items-center gap-2">
             <SourceBadge type={r.source_type} />
-            {r.category && <span className="rounded-full bg-brand-100 px-2 py-0.5 text-xs text-brand-900">{r.category}</span>}
+            {r.categories.map((c) => (
+              <button key={c} type="button" onClick={() => setAssigning(true)} className="rounded-full bg-brand-100 px-2 py-0.5 text-xs text-brand-900">
+                {CATEGORY_EMOJI[c] && <span aria-hidden>{CATEGORY_EMOJI[c]} </span>}
+                {c}
+              </button>
+            ))}
+            {folders
+              .filter((f) => r.folder_ids.includes(f.id))
+              .map((f) => (
+                <button key={f.id} type="button" onClick={() => setAssigning(true)} className="rounded-full bg-orange-100 px-2 py-0.5 text-xs text-orange-900">
+                  <span aria-hidden>{f.emoji}</span> {f.name}
+                </button>
+              ))}
             {r.tags.map((t) => (
               <span key={t} className="text-xs text-stone-500">
                 #{t}
@@ -266,6 +294,17 @@ export default function RecipeView() {
           </button>
         </div>
       </div>
+      {assigning && (
+        <AssignSheet
+          recipe={r}
+          onClose={() => setAssigning(false)}
+          onSaved={(saved) => {
+            setRecipe(saved)
+            setAssigning(false)
+            show('השיוך נשמר')
+          }}
+        />
+      )}
       {toast}
     </article>
   )

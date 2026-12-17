@@ -23,7 +23,12 @@ export interface Recipe {
   servings: number | null
   prep_minutes: number | null
   cook_minutes: number | null
-  category: string | null
+  /** @deprecated older app versions kept one category here; it was copied into `categories`. Not written any more. */
+  category?: string | null
+  /** e.g. ["חלבי", "עיקריות"]: suggested from the ingredients (see categorize.ts), the user can change them */
+  categories: string[]
+  /** ids of my folders (table recipe_folders) this recipe is in */
+  folder_ids: string[]
   tags: string[]
   notes: string | null
   is_favorite: boolean
@@ -129,7 +134,7 @@ export interface SharedRecipeView {
   token: string
   recipe: Pick<
     Recipe,
-    'title' | 'source_type' | 'source_url' | 'description' | 'ingredients' | 'steps' | 'servings' | 'prep_minutes' | 'cook_minutes' | 'category' | 'tags'
+    'title' | 'source_type' | 'source_url' | 'description' | 'ingredients' | 'steps' | 'servings' | 'prep_minutes' | 'cook_minutes' | 'categories' | 'tags'
   >
   /** short-lived signed URL, or null */
   image_url: string | null
@@ -137,7 +142,19 @@ export interface SharedRecipeView {
   shared_by?: string | null
 }
 
-export const CATEGORIES = ['ארוחת בוקר', 'עיקריות', 'בשרי', 'חלבי', 'טבעוני', 'תוספות', 'סלטים', 'מרקים', 'מאפים', 'קינוחים', 'משקאות'] as const
+/** Kashrut-style categories first: the app suggests them from the ingredients. */
+export const CATEGORIES = ['חלבי', 'בשרי', 'פרווה', 'טבעוני', 'ארוחת בוקר', 'עיקריות', 'תוספות', 'סלטים', 'מרקים', 'מאפים', 'קינוחים', 'משקאות'] as const
+
+export const CATEGORY_EMOJI: Record<string, string> = { חלבי: '🧀', בשרי: '🥩', פרווה: '🥕', טבעוני: '🌱' }
+
+/** A folder the user made (table recipe_folders), shown in the Home category row. */
+export interface RecipeFolder {
+  id: string
+  owner_id: string
+  name: string
+  emoji: string
+  created_at: string
+}
 
 export const emptyRecipe = (): RecipeInput => ({
   title: '',
@@ -150,7 +167,8 @@ export const emptyRecipe = (): RecipeInput => ({
   servings: null,
   prep_minutes: null,
   cook_minutes: null,
-  category: null,
+  categories: [],
+  folder_ids: [],
   tags: [],
   notes: null,
   is_favorite: false,

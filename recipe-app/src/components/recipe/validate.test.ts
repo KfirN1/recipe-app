@@ -47,7 +47,7 @@ describe('parseRecipeForm', () => {
   it('checks text limits', () => {
     expect(parseRecipeForm(form({ description: 'א'.repeat(5001) })).errors.description).toBeTruthy()
     expect(parseRecipeForm(form({ notes: 'א'.repeat(10001) })).errors.notes).toBeTruthy()
-    expect(parseRecipeForm(form({ category: 'א'.repeat(51) })).errors.category).toBeTruthy()
+    expect(parseRecipeForm(form({ categories: ['א'.repeat(51)] })).errors.categories).toBeTruthy()
     expect(parseRecipeForm(form({ tags: ['א'.repeat(41)] })).errors.tags).toBeTruthy()
   })
   it('round-trips through formFromRecipe', () => {

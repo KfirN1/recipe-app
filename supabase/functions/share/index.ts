@@ -12,7 +12,7 @@ const BUCKET = 'recipe-images'
 const TOKEN_RE = /^[A-Za-z0-9_-]{16,64}$/
 const PUBLIC_FIELDS = [
   'title', 'source_type', 'source_url', 'description', 'ingredients', 'steps',
-  'servings', 'prep_minutes', 'cook_minutes', 'category', 'tags',
+  'servings', 'prep_minutes', 'cook_minutes', 'categories', 'tags',
 ] as const
 const MIME_BY_EXT: Record<string, string> = { jpg: 'image/jpeg', jpeg: 'image/jpeg', png: 'image/png', webp: 'image/webp' }
 
@@ -95,6 +95,7 @@ Deno.serve(async (req) => {
     publicRecipe.ingredients ??= []
     publicRecipe.steps ??= []
     publicRecipe.tags ??= []
+    publicRecipe.categories ??= []
 
     // The sharer's chosen first name (profiles), for the credit line. Null if they never set one.
     const { data: profile } = await admin.from('profiles').select('display_name').eq('user_id', r.user_id).maybeSingle()
