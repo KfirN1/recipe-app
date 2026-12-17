@@ -50,6 +50,8 @@ function initialMode(): GroupMode {
   }
 }
 
+const NAME_PROMPT_KEY = 'name-prompt-dismissed'
+
 export default function Shopping() {
   const online = useOnline()
   const [items, setItems] = useState<Item[] | null>(null)
@@ -68,6 +70,15 @@ export default function Shopping() {
   const [shareOpen, setShareOpen] = useState(false)
   const [invite, setInvite] = useState<{ listId: string; token: string } | null>(null)
   const [askName, setAskName] = useState(false)
+  // On a shared list, someone without a name shows up to the others as "מישהו אחר": ask once.
+  const [namePrompt, setNamePrompt] = useState('')
+  const [namePromptOff, setNamePromptOff] = useState(() => {
+    try {
+      return localStorage.getItem(NAME_PROMPT_KEY) === '1'
+    } catch {
+      return false
+    }
+  })
   const [nameDraft, setNameDraft] = useState('')
   const [loadError, setLoadError] = useState(false)
   const [draft, setDraft] = useState('')
@@ -430,6 +441,29 @@ export default function Shopping() {
     }
   }
 
+  const needsName = sharedList && !!me && !people.has(me) && !cachedName() && !namePromptOff
+
+  async function saveNamePrompt(e: FormEvent) {
+    e.preventDefault()
+    if (!namePrompt.trim() || !me) return
+    try {
+      const saved = await setMyName(namePrompt)
+      setPeople((p) => new Map(p).set(me, saved))
+      say(`תודה, ${saved}! עכשיו כולם יראו מה הוספת`)
+    } catch {
+      failed()
+    }
+  }
+
+  function dismissNamePrompt() {
+    setNamePromptOff(true)
+    try {
+      localStorage.setItem(NAME_PROMPT_KEY, '1')
+    } catch {
+      /* private mode */
+    }
+  }
+
   /** Names of the other people who added this line (shared lists only). */
   const addersOf = (line: ShoppingLine) =>
     sharedList ? line.addedBy.filter((id) => id !== me).map((id) => people.get(id) ?? 'מישהו אחר') : []
@@ -537,6 +571,32 @@ export default function Shopping() {
             🗑️ מחיקת הרשימה
           </button>
         </div>
+      )}
+
+      {needsName && (
+        <form onSubmit={saveNamePrompt} className="flex flex-col gap-2 rounded-2xl bg-brand-100/60 p-3">
+          <label htmlFor="my-name" className="text-sm text-brand-900">
+            👋 איך קוראים לך? כך יראו ברשימה המשותפת מי הוסיף מה, במקום "מישהו אחר".
+          </label>
+          <div className="flex gap-2">
+            <input
+              id="my-name"
+              value={namePrompt}
+              onChange={(e) => setNamePrompt(e.target.value)}
+              maxLength={MAX_NAME}
+              autoComplete="given-name"
+              enterKeyHint="done"
+              placeholder="השם שלך"
+              className="min-h-11 min-w-0 flex-1 rounded-xl border border-stone-300 bg-white px-3 text-base"
+            />
+            <button type="submit" disabled={!namePrompt.trim()} className="min-h-11 rounded-xl bg-brand-700 px-4 font-semibold text-white disabled:opacity-60">
+              שמירה
+            </button>
+            <button type="button" onClick={dismissNamePrompt} className="min-h-11 px-2 text-sm text-stone-600">
+              לא עכשיו
+            </button>
+          </div>
+        </form>
       )}
 
       <form onSubmit={add} className="flex gap-2">

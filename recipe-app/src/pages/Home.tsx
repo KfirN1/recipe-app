@@ -217,7 +217,7 @@ export default function Home() {
               {activeFolder ? (
                 <div className="mt-2 flex items-center justify-between gap-2 text-sm text-stone-500">
                   <span>
-                    {visible.length} מתכונים בתיקייה «{activeFolder.name}»
+                    {visible.length === 1 ? 'מתכון אחד' : `${visible.length} מתכונים`} בתיקייה «{activeFolder.name}»
                   </span>
                   <button type="button" className="min-h-11 px-2 font-medium text-brand-700" onClick={() => setFolderSheet(activeFolder)}>
                     ✏️ עריכת התיקייה
