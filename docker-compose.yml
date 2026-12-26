@@ -1,0 +1,25 @@
+# The app (nginx) and the Python import service. Run from the repository root:
+#   docker compose --env-file recipe-app/.env.local up --build
+# and open http://localhost:8080
+name: recipe-app
+
+services:
+  web:
+    build:
+      context: .
+      dockerfile: recipe-app/Dockerfile
+      args:
+        VITE_SUPABASE_URL: ${VITE_SUPABASE_URL:?copy recipe-app/.env.example to recipe-app/.env.local and fill it in}
+        VITE_SUPABASE_ANON_KEY: ${VITE_SUPABASE_ANON_KEY:?copy recipe-app/.env.example to recipe-app/.env.local and fill it in}
+        VITE_IMPORT_API_URL: /api/import
+    ports:
+      - "127.0.0.1:8080:80"
+    depends_on:
+      import-service:
+        condition: service_healthy
+
+  import-service:
+    build: ./import-service
+    environment:
+      SUPABASE_URL: ${VITE_SUPABASE_URL}
+      SUPABASE_ANON_KEY: ${VITE_SUPABASE_ANON_KEY}

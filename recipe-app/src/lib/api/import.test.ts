@@ -1,7 +1,7 @@
 import { describe, expect, it, vi } from 'vitest'
 
 vi.mock('../supabase', () => ({ supabase: {} }))
-const { extractUrl, shareTokenFromUrl, listShareTokenFromUrl, ImportError, isSiteRefused, linkOnlyDraft, importFromText, foundNoRecipe } = await import('./import')
+const { extractUrl, shareTokenFromUrl, listShareTokenFromUrl, ImportError, isSiteRefused, linkOnlyDraft, importFromText, foundNoRecipe, draftFromService } = await import('./import')
 
 describe('link-only fallback', () => {
   it('treats a site that refuses our server as a link-only save', () => {
@@ -89,5 +89,17 @@ describe('importFromText (pasted caption)', () => {
     } catch (e) {
       expect((e as InstanceType<typeof ImportError>).code).toBe('no_recipe_found')
     }
+  })
+})
+
+describe('draftFromService', () => {
+  const link = { title: 'שקשוקה', source_type: 'tiktok', source_url: 'https://www.tiktok.com/@x/video/1', image_path: 'u/1.jpg', parsed_by: 'none' } as const
+  it('finds the recipe in a caption and keeps the link, title and image', () => {
+    const d = draftFromService({ ...link, caption: 'שקשוקה\nמצרכים:\n4 ביצים\nאופן הכנה:\nמבשלים.' })
+    expect(d).toMatchObject({ ...link, ingredients: [{ amount: '4', name: 'ביצים' }], steps: ['מבשלים.'], parsed_by: 'rules' })
+    expect(d).not.toHaveProperty('caption')
+  })
+  it('returns the draft without the caption when there is no recipe in it', () => {
+    expect(draftFromService({ ...link, caption: 'איזה יום יפה' })).toEqual(link)
   })
 })
