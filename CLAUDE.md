@@ -5,10 +5,12 @@ A PWA for saving recipes (own recipes, TikTok/Instagram videos, recipe websites)
 ## Layout
 - `recipe-app/`: React 19 + Vite + TypeScript + Tailwind v4 + vite-plugin-pwa. Run every npm command from here.
 - `supabase/migrations/`: SQL schema. RLS is on for every table. `supabase/functions/`: Deno Edge Functions.
-- `.github/workflows/`: deploys to GitHub Pages at `/recipe-app/`.
+- `import-service/`: Python (FastAPI) version of the link import, used only by the Docker setup (`docker-compose.yml`). The live site uses the Edge Function. When you change the import rules or error codes in one, change the other.
+- `.github/workflows/`: `deploy.yml` deploys to GitHub Pages at `/recipe-app/`. `docker.yml` tests the Python service and the Docker setup.
 
 ## Commands (from `recipe-app/`)
 - `npm run dev`: dev server. `npm run build`: typecheck and build. `npx vitest run`: tests. `npm run lint`: oxlint.
+- From `import-service/`: `python -m pytest`. From the repository root: `docker compose --env-file recipe-app/.env.local up --build`.
 - `npx pwa-assets-generator`: regenerate icons from `public/logo.svg`.
 
 ## Rules

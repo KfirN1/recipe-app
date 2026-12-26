@@ -110,8 +110,38 @@ export function linkOnlyDraft(url: string): RecipeDraft {
   return { title: `מתכון מהאתר ${host}`, source_type, source_url: url }
 }
 
-/** Calls the import-recipe Edge Function and returns a draft to review. */
+/** What the Python import service returns: a draft, plus free text that may contain a recipe. */
+export type ServiceDraft = RecipeDraft & { caption?: string }
+
+/** The service only reads structured recipe data; captions go through the same rules as pasted text. */
+export function draftFromService({ caption, ...draft }: ServiceDraft): RecipeDraft {
+  if (draft.parsed_by !== 'none' || !caption) return draft
+  try {
+    return importFromText(caption, draft)
+  } catch {
+    return draft
+  }
+}
+
+async function importFromService(endpoint: string, url: string): Promise<RecipeDraft> {
+  const { data } = await supabase.auth.getSession()
+  const headers: Record<string, string> = { 'Content-Type': 'application/json' }
+  if (data.session) headers.Authorization = `Bearer ${data.session.access_token}`
+  const res = await fetch(endpoint, { method: 'POST', headers, body: JSON.stringify({ url }) }).catch(() => {
+    throw new Error(NETWORK_ERROR)
+  })
+  const body = await res.json().catch(() => null)
+  if (!res.ok || !body?.title) throw new ImportError(typeof body?.error === 'string' ? body.error : 'fetch_failed')
+  return draftFromService(body)
+}
+
+/**
+ * Turns a link into a draft to review. Uses the import-recipe Edge Function, or the Python service
+ * in import-service/ when the app was built with VITE_IMPORT_API_URL (the Docker setup).
+ */
 export async function importFromUrl(url: string): Promise<RecipeDraft> {
+  const endpoint = import.meta.env.VITE_IMPORT_API_URL as string | undefined
+  if (endpoint) return importFromService(endpoint, url)
   const { data, error } = await supabase.functions.invoke<RecipeDraft>('import-recipe', { body: { url } })
   if (error) {
     if (error instanceof FunctionsHttpError) {
